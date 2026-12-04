@@ -9,7 +9,7 @@ import { useLang } from './I18n';
 // the demos.hibira.io copy and your own runs leave it out, and "Want another
 // product here?" there links to the hibira.io copy with the chat open.
 
-const SRC = 'https://chat.hibira.io/w/v1.js';
+const SRC = 'https://api.hibira.io/live-chat/w/v1.js';
 const WORKSPACE = 'ws_hibira';
 const OPEN_PARAM = 'chat';
 export const ASK_URL = `https://hibira.io/tools/invite-queue/?${OPEN_PARAM}=open`;
