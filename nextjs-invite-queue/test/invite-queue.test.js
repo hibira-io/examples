@@ -590,3 +590,21 @@ test("LINE and Facebook accounts are their provider ID, with no email", async ()
   const email = await call("GET", "/state", undefined, line.token);
   assert.equal(email.body.me.uid, line.me.uid);
 });
+
+test("when there are more codes than people, givers take turns", async () => {
+  const { call, signIn, clock } = setup();
+  const a = await signIn("a@example.com", "2.2.2.1");
+  const b = await signIn("b@example.com", "2.2.2.2");
+  assert.equal((await call("POST", "/codes", { product: "pass", codes: ["https://example.com/pass/aaa"] }, a)).status, 200);
+  clock.t += 60_000;
+  assert.equal((await call("POST", "/codes", { product: "pass", codes: ["https://example.com/pass/bbb"] }, b)).status, 200);
+  const got = [];
+  for (let i = 0; i < 4; i++) {
+    const p = await signIn(`t${i}@example.com`, `3.3.3.${i}`);
+    await call("POST", "/queue/join", { product: "pass" }, p);
+    got.push((await call("POST", "/offer/take", {}, p)).body.code.value.slice(-3));
+    clock.t += 1000;
+  }
+  // a's code is older, so a goes first, then they alternate.
+  assert.deepEqual(got, ["aaa", "bbb", "aaa", "bbb"]);
+});

@@ -1503,14 +1503,6 @@ a.button.secondary {
   flex: none;
   border-radius: 12px;
 }
-.brand-intro-give {
-  color: var(--accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-.brand-intro-give:hover {
-  text-decoration: underline;
-}
 
 /* Sign in with Google above the email code (QueueView SignIn). */
 .google-button {
@@ -1564,4 +1556,232 @@ a.button.secondary {
   border-left: 3px solid var(--accent);
   background: var(--bg);
   border-radius: 6px;
+}
+
+/* Redesign (12/10): brand directory, brand cards, live bar, get/give toggle. */
+.directory {
+  margin: 0 0 24px;
+}
+.directory-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.directory-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+.share-cta {
+  color: var(--accent);
+  font-weight: 600;
+}
+.directory-tools {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.search {
+  position: relative;
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+}
+.search svg {
+  position: absolute;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.search input {
+  padding: 10px 12px 10px 36px;
+  background: var(--card);
+  border-radius: 999px;
+}
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+.chips {
+  display: flex;
+  gap: 6px;
+}
+.chip {
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.chip span {
+  margin-left: 4px;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.chip.on {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+.brand-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 10px;
+}
+.brand-cards-compact {
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 6px;
+}
+.brand-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s, transform 0.15s, box-shadow 0.15s;
+}
+.brand-card:hover,
+.brand-card:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--text) 8%, transparent);
+  transform: translateY(-1px);
+  outline: none;
+}
+.brand-cards-compact .brand-card {
+  padding: 8px 10px;
+  border-radius: 10px;
+}
+.brand-card .product-icon {
+  border-radius: 10px;
+  flex: none;
+}
+.brand-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.brand-card-name {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brand-card-rule {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.brand-status {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.brand-status-ready {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.brand-status-line {
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.brand-status-empty {
+  color: var(--muted);
+  background: color-mix(in srgb, var(--muted) 10%, transparent);
+}
+.live-bar {
+  margin: 0 0 12px;
+}
+.live-bar .stats {
+  margin: 0;
+}
+.status-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  vertical-align: middle;
+}
+.status-dot.on {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
+}
+.stats li:first-child strong::before {
+  display: none;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 4px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
+}
+.segmented button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+  padding: 8px 10px;
+}
+.segmented button.on {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--text) 15%, transparent);
+}
+@media (max-width: 560px) {
+  .brand-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tabs {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tab {
+    white-space: nowrap;
+    padding: 10px 10px;
+  }
+}
+
+.chosen-row-brand {
+  margin-top: 0;
+}
+.chosen-row-brand .product-card-counts {
+  gap: 20px;
+  font-size: 0.95rem;
+}
+.chosen-row-brand .product-card-counts strong {
+  font-size: 1.35rem;
+}
+.supply-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--text);
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+  border-left: 3px solid var(--ok);
+}
+.brand-cards-compact .brand-card-name {
+  white-space: normal;
+  line-height: 1.3;
 }
