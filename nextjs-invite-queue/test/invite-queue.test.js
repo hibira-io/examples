@@ -568,3 +568,25 @@ test("sign in with Google: a verified ID token for this client is a session; oth
   const off = new InviteQueue({ storage: new MemoryStorage(), products: PRODUCTS });
   assert.equal((await off.handle({ method: "POST", path: "/auth/google", body: { credential: idToken({}) }, token: "", ip: "" })).status, 404);
 });
+
+test("LINE and Facebook accounts are their provider ID, with no email", async () => {
+  const { q, call, mails } = setup();
+  const line = await q.signInWith("line", "U1234", "ja");
+  assert.equal(line.me.email, "");
+  assert.equal(line.me.via, "line");
+  assert.equal(line.me.admin, false);
+  // Signing in again is the same person; Facebook's same ID is someone else.
+  assert.equal((await q.signInWith("line", "U1234")).me.uid, line.me.uid);
+  const fb = await q.signInWith("facebook", "U1234");
+  assert.notEqual(fb.me.uid, line.me.uid);
+  assert.equal(fb.me.via, "facebook");
+  // Not a way to pose as an email account or inject a key.
+  await assert.rejects(q.signInWith("email", "a@b.c"));
+  await assert.rejects(q.signInWith("line", "a:b"));
+  // They can stand in line like anyone, and get no email.
+  const joined = await call("POST", "/queue/join", { product: "alpha" }, line.token);
+  assert.equal(joined.status, 200, JSON.stringify(joined.body));
+  assert.equal(mails.filter((m) => m.to.startsWith("line:")).length, 0);
+  const email = await call("GET", "/state", undefined, line.token);
+  assert.equal(email.body.me.uid, line.me.uid);
+});

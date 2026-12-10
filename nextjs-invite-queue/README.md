@@ -84,6 +84,12 @@ that sends the two emails (`kind: "code"` and `kind: "turn"`).
   client ID with this page's origin under Authorized JavaScript origins) and
   the sign-in card gets Google's button next to the email code; the server
   checks the ID token itself (`googleClientId` in `InviteQueue`).
+- **LINE and Facebook:** the hosted page at hibira.io has "Continue with LINE"
+  and "Continue with Facebook" buttons. The OAuth flow runs on its backend
+  (hibira-io/examples-infra), which calls `signInWith(provider, id)`: such an
+  account is the provider's user ID, not an email (neither provider says the
+  address was confirmed), so it gets no "your turn" email and keeps its
+  made-up chat name. Your own copy can do the same from any OAuth library.
 - **Moderators:** `INVITE_ADMINS`, a comma-separated list of emails. After
   signing in they can remove chat messages and ban people.
 - **Timing:** `HOLD_MS` (how long an offer waits), `CLAIM_COOLDOWN_MS` (how

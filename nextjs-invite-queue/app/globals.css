@@ -1517,6 +1517,32 @@ a.button.secondary {
   min-height: 44px;
   margin: 4px 0 0;
 }
+/* LINE and Facebook below it, the same size, in their brand colours. */
+.provider-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 400px;
+  min-height: 40px;
+  margin: 8px 0 0;
+  padding: 0 12px;
+  border-radius: 4px;
+  color: #fff;
+  font-weight: 500;
+  text-decoration: none;
+}
+.provider-button:hover {
+  filter: brightness(0.95);
+  text-decoration: none;
+}
+.provider-line {
+  background: #06c755;
+}
+.provider-facebook {
+  background: #1877f2;
+}
 .or {
   display: flex;
   align-items: center;

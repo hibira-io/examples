@@ -37,6 +37,8 @@ type Given = { id: number; product: string; state: 'open' | 'offered' | 'taken';
 type Me = {
   uid: string;
   email: string;
+  /** How they signed in: "email" (a code or Google), "line" or "facebook" (no email kept). */
+  via?: string;
   name: string;
   admin: boolean;
   blocked: boolean;
@@ -52,6 +54,9 @@ type Place = { product?: string; state: 'waiting' | 'offered'; products: string[
 type State = { products: Product[]; waiting: number; served: number; holdHours: number; chat: Message[]; me: Me | null };
 
 const TOKEN = 'invite-queue-token';
+// Which provider a LINE or Facebook sign-in left for (for the login event).
+const PROVIDER_KEY = 'invite-queue-provider';
+const PROVIDER_NAMES: Record<string, string> = { line: 'LINE', facebook: 'Facebook' };
 const CHANNEL = 'invite-queue';
 
 function readToken() {
@@ -78,6 +83,7 @@ export default function QueueView({
   turnstile = '',
   brand,
   google = '',
+  providers = [],
 }: {
   appKey: string;
   host: string;
@@ -90,6 +96,8 @@ export default function QueueView({
   brand?: string;
   /** Google OAuth client ID: when set, the sign-in card has a "Sign in with Google" button too. */
   google?: string;
+  /** "line" and "facebook" when the demo backend has them set up (its /config). */
+  providers?: string[];
 }) {
   const t = useT();
   const lang = useLang();
@@ -122,9 +130,26 @@ export default function QueueView({
   }, [load]);
 
   useEffect(() => {
+    // Back from LINE or Facebook (the demo backend's invite-queue-oauth.js):
+    // the session, or why there is none, is in the fragment.
+    const back = new URLSearchParams(window.location.hash.slice(1));
+    const fresh = back.get('iq_token');
+    const why = back.get('iq_auth');
+    if (fresh || why) {
+      history.replaceState(history.state, '', window.location.pathname + window.location.search);
+      const method = sessionStorage.getItem(PROVIDER_KEY) ?? 'provider';
+      sessionStorage.removeItem(PROVIDER_KEY);
+      if (fresh) {
+        writeToken(fresh);
+        track('login', { method });
+      } else if (why === 'banned') setError(t.errors.banned);
+      else if (why === 'expired') setError(t.errors.provider_expired);
+      else if (why !== 'cancelled') setError(t.errors.provider);
+    }
     const saved = readToken();
     tokenRef.current = saved;
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load]);
 
   const [pusher, setPusher] = useState<Pusher | null>(null);
@@ -358,7 +383,7 @@ export default function QueueView({
           {!me ? (
             <>
               <VendorIntro />
-              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} />
+              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} />
             </>
           ) : (
             <>
@@ -405,7 +430,7 @@ export default function QueueView({
                     </div>
                   </section>
                 )}
-                <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} />
+                <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} />
               </>
             ) : (
               <>
@@ -494,7 +519,21 @@ function notify(title: string, body: string) {
 type Run = <T>(fn: () => Promise<T>) => Promise<T | undefined>;
 type Call = (path: string, body?: unknown) => Promise<({ me?: Me } & Record<string, unknown>) | undefined>;
 
-function SignIn({ lang, onDone, run, turnstile, google }: { lang: string; onDone: (token: string, me: Me) => void; run: Run; turnstile: string; google: string }) {
+function SignIn({
+  lang,
+  onDone,
+  run,
+  turnstile,
+  google,
+  providers,
+}: {
+  lang: string;
+  onDone: (token: string, me: Me) => void;
+  run: Run;
+  turnstile: string;
+  google: string;
+  providers: string[];
+}) {
   const t = useT();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -527,6 +566,11 @@ function SignIn({ lang, onDone, run, turnstile, google }: { lang: string; onDone
     if (res) onDone(res.token, res.me);
   };
 
+  const offered = providers.filter((p) => p in PROVIDER_NAMES);
+  // Where LINE or Facebook sends the person back: this page, as it is now.
+  const [pageUrl, setPageUrl] = useState('');
+  useEffect(() => setPageUrl(window.location.href.split('#')[0]), []);
+
   const withGoogle = async (credential: string) => {
     if (inFlight.current) return;
     inFlight.current = true;
@@ -540,11 +584,22 @@ function SignIn({ lang, onDone, run, turnstile, google }: { lang: string; onDone
 
   return (
     <section className="card">
-      <h2>{google ? t.signInAny : t.signInTitle}</h2>
+      <h2>{google || offered.length ? t.signInAny : t.signInTitle}</h2>
       <p className="muted small">{t.signInHint}</p>
-      {google && !sent && (
+      {(google || offered.length > 0) && !sent && (
         <>
-          <GoogleButton clientId={google} lang={lang} onCredential={withGoogle} />
+          {google && <GoogleButton clientId={google} lang={lang} onCredential={withGoogle} />}
+          {offered.map((p) => (
+            <a
+              key={p}
+              className={`provider-button provider-${p}`}
+              href={`${API}/auth/${p}/start?${new URLSearchParams({ return: pageUrl, lang })}`}
+              onClick={() => sessionStorage.setItem(PROVIDER_KEY, p)}
+            >
+              <ProviderLogo id={p} />
+              <span>{t.continueWith(PROVIDER_NAMES[p])}</span>
+            </a>
+          ))}
           <p className="or small muted" aria-hidden="true">
             <span>{t.orEmail}</span>
           </p>
@@ -603,7 +658,7 @@ function Account({ me, call, onSignOut }: { me: Me; call: Call; onSignOut: () =>
   return (
     <section className="card">
       <p className="row between small">
-        <span className="muted">{t.signedInAs(me.email)}</span>
+        <span className="muted">{me.via && me.via !== 'email' && !me.email ? t.signedInWith(PROVIDER_NAMES[me.via] ?? me.via) : t.signedInAs(me.email)}</span>
         <button type="button" className="link" onClick={onSignOut}>
           {t.signOut}
         </button>
@@ -1144,6 +1199,16 @@ function loadGoogle(): Promise<GoogleId> {
 
 // Google's own "Sign in with Google" button (Google Identity Services): it
 // hands back an ID token, which the server checks (POST /auth/google).
+/** LINE's and Facebook's logos, white on their brand-coloured buttons. */
+function ProviderLogo({ id }: { id: string }) {
+  const d = id === 'line' ? 'M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314' : 'M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z';
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path fill="currentColor" d={d} />
+    </svg>
+  );
+}
+
 function GoogleButton({ clientId, lang, onCredential }: { clientId: string; lang: string; onCredential: (credential: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const cb = useRef(onCredential);
