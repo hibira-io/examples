@@ -7,7 +7,7 @@ import HeroGlobe from './HeroGlobe';
 import Link from 'next/link';
 import { brandOf } from '@/lib/brands';
 import { track } from './Analytics';
-import { ASK_URL, askBrand } from './LiveChat';
+import { ASK_URL, askBrand, hasSupport, openSupport } from './LiveChat';
 import { api, ApiError } from '@/lib/api';
 import VendorPanel, { VendorIntro } from './Vendor';
 import { VENDOR_STRINGS } from '@/lib/vendor-strings';
@@ -282,7 +282,7 @@ export default function QueueView({
     return (
       <main className="queue">
         <p className="error">{t.demoUnavailable}</p>
-      </main>
+    </main>
     );
   }
   if (!state) return null;
@@ -464,7 +464,6 @@ export default function QueueView({
           </div>
 
           <div className="col">
-            <Chat messages={state.chat} me={me} call={call} />
             <section className="card powered">
               <h2>{t.poweredTitle}</h2>
               <p>{t.poweredBody}</p>
@@ -478,6 +477,7 @@ export default function QueueView({
           </div>
         </div>
       )}
+      {view !== 'vendor' && <ChatDock messages={state.chat} me={me} call={call} online={online} />}
     </main>
   );
 }
@@ -949,6 +949,61 @@ function Give({ me, products, call, name, preset }: { me: Me; products: Product[
         </>
       )}
     </section>
+  );
+}
+
+/** The chat room as a button in the bottom-right corner that opens a panel, with a count of new messages. */
+function ChatDock({ messages, me, call, online }: { messages: Message[]; me: Me | null; call: Call; online: number }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const [support, setSupport] = useState(false);
+  const last = messages.length ? messages[messages.length - 1].id : 0;
+  useEffect(() => {
+    if (open || !seen) setSeen(last);
+  }, [open, last, seen]);
+  useEffect(() => {
+    const check = () => setSupport(hasSupport());
+    check();
+    window.addEventListener('hibira-livechat:ready', check);
+    return () => window.removeEventListener('hibira-livechat:ready', check);
+  }, []);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
+  const unread = messages.filter((m) => m.id > seen && m.uid !== me?.uid).length;
+  return (
+    <div className={'chat-dock' + (open ? ' open' : '')}>
+      {open && (
+        <div className="chat-panel" role="dialog" aria-label={t.chatTitle}>
+          <button type="button" className="icon chat-close" title={t.chatClose} aria-label={t.chatClose} onClick={() => setOpen(false)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+          <Chat messages={messages} me={me} call={call} />
+          {support && (
+            <button type="button" className="link chat-support" onClick={openSupport}>
+              {t.chatSupport}
+            </button>
+          )}
+        </div>
+      )}
+      <button type="button" className="chat-fab" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+          {open ? <path d="M6 9l6 6 6-6" strokeLinecap="round" /> : <path d="M4 5h16v11H9l-5 4z" />}
+        </svg>
+        <span className="chat-fab-label">{t.chatTitle}</span>
+        <span className="chat-fab-online">
+          <span className="status-dot on" aria-hidden="true" />
+          {Math.max(online, 1)}
+        </span>
+        {unread > 0 && !open && <span className="chat-fab-badge">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+    </div>
   );
 }
 
