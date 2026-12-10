@@ -1932,3 +1932,22 @@ a.button.secondary {
 .live-bar {
   display: flex;
 }
+/* Chat: inline in the side column on wide screens, the floating button on phones (Danny 12/10). */
+.chat-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-inline .chat .messages {
+  max-height: 360px;
+}
+@media (min-width: 821px) {
+  .chat-dock.phone-only {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .chat-inline {
+    display: none;
+  }
+}

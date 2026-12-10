@@ -461,11 +461,14 @@ export default function QueueView({
               <Give me={me} products={state.products} call={call} name={name} preset={chosen ?? undefined} onBrandPage={Boolean(brand)} />
             )}
             {me && <Account me={me} call={call} onSignOut={signOut} />}
-            {CHAT_INLINE && rules}
+            {rules}
           </div>
           <div className="col">
-            {CHAT_INLINE && <Chat messages={state.chat} me={me} call={call} />}
-            {!CHAT_INLINE && rules}
+            {/* On a wide screen the chat fills this column; on a phone it is the floating button. */}
+            <div className="chat-inline">
+              <Chat messages={state.chat} me={me} call={call} />
+              <SupportLink />
+            </div>
             {powered}
           </div>
         </div>
@@ -475,11 +478,10 @@ export default function QueueView({
         <div className="info-row">
           {me && <Account me={me} call={call} onSignOut={signOut} />}
           {rules}
-          {CHAT_INLINE && <Chat messages={state.chat} me={me} call={call} />}
           {powered}
         </div>
       )}
-      {view !== 'vendor' && !CHAT_INLINE && <ChatDock messages={state.chat} me={me} call={call} online={online} />}
+      {view !== 'vendor' && <ChatDock messages={state.chat} me={me} call={call} online={online} phoneOnly={view !== 'home' && !pickFirst} />}
     </main>
   );
 }
@@ -499,9 +501,6 @@ function notify(title: string, body: string) {
 type Run = <T>(fn: () => Promise<T>) => Promise<T | undefined>;
 /** Spare places at which the share form says codes go out in turns. */
 const SUPPLY_NOTE_MIN = 3;
-
-/** Chat room inline in the page (true) or as the floating button (false). */
-const CHAT_INLINE = process.env.NEXT_PUBLIC_CHAT_INLINE === '1';
 
 type Call = (path: string, body?: unknown) => Promise<({ me?: Me } & Record<string, unknown>) | undefined>;
 
@@ -958,22 +957,32 @@ function Give({ me, products, call, name, preset, onBrandPage = false }: { me: M
   );
 }
 
-/** The chat room as a button in the bottom-right corner that opens a panel, with a count of new messages. */
-function ChatDock({ messages, me, call, online }: { messages: Message[]; me: Me | null; call: Call; online: number }) {
+/** "Need help?": opens Hibira's support chat, whose own corner button this page leaves out (hibira.io only). */
+function SupportLink() {
   const t = useT();
-  const [open, setOpen] = useState(false);
-  const [seen, setSeen] = useState(0);
-  const [support, setSupport] = useState(false);
-  const last = messages.length ? messages[messages.length - 1].id : 0;
+  const [on, setOn] = useState(false);
   useEffect(() => {
-    if (open || !seen) setSeen(last);
-  }, [open, last, seen]);
-  useEffect(() => {
-    const check = () => setSupport(hasSupport());
+    const check = () => setOn(hasSupport());
     check();
     window.addEventListener('hibira-livechat:ready', check);
     return () => window.removeEventListener('hibira-livechat:ready', check);
   }, []);
+  return on ? (
+    <button type="button" className="link chat-support" onClick={openSupport}>
+      {t.chatSupport}
+    </button>
+  ) : null;
+}
+
+/** The chat room as a button in the bottom-right corner that opens a panel, with a count of new messages. */
+function ChatDock({ messages, me, call, online, phoneOnly = false }: { messages: Message[]; me: Me | null; call: Call; online: number; phoneOnly?: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const last = messages.length ? messages[messages.length - 1].id : 0;
+  useEffect(() => {
+    if (open || !seen) setSeen(last);
+  }, [open, last, seen]);
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
@@ -982,7 +991,7 @@ function ChatDock({ messages, me, call, online }: { messages: Message[]; me: Me 
   }, [open]);
   const unread = messages.filter((m) => m.id > seen && m.uid !== me?.uid).length;
   return (
-    <div className={'chat-dock' + (open ? ' open' : '')}>
+    <div className={'chat-dock' + (open ? ' open' : '') + (phoneOnly ? ' phone-only' : '')}>
       {open && (
         <div className="chat-panel" role="dialog" aria-label={t.chatTitle}>
           <button type="button" className="icon chat-close" title={t.chatClose} aria-label={t.chatClose} onClick={() => setOpen(false)}>
@@ -991,11 +1000,7 @@ function ChatDock({ messages, me, call, online }: { messages: Message[]; me: Me 
             </svg>
           </button>
           <Chat messages={messages} me={me} call={call} />
-          {support && (
-            <button type="button" className="link chat-support" onClick={openSupport}>
-              {t.chatSupport}
-            </button>
-          )}
+          <SupportLink />
         </div>
       )}
       <button type="button" className="chat-fab" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
