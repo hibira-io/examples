@@ -600,7 +600,10 @@ input[type='checkbox'] {
   padding: 6px;
   box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.35);
 }
-.hero h1 {
+.hero h1,
+.hero .hero-title {
+  margin: 0;
+  font-weight: 700;
   font-size: clamp(1.6rem, 4vw, 2.2rem);
   letter-spacing: -0.01em;
 }
@@ -649,7 +652,8 @@ input[type='checkbox'] {
   border-radius: 10px;
   padding: 4px;
 }
-.hero-compact h1 {
+.hero-compact h1,
+.hero-compact .hero-title {
   font-size: clamp(1.3rem, 3vw, 1.6rem);
 }
 .hero-compact .hero-lead {
@@ -1476,4 +1480,34 @@ a.button.secondary {
 }
 .stack > p {
   margin: 0;
+}
+
+/* A brand's own page (components/BrandIntro.tsx). */
+.brand-intro {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  max-width: 1100px;
+  margin: 24px auto 0;
+  padding: 0 16px;
+}
+.brand-intro h1 {
+  margin: 0 0 6px;
+  font-size: 1.6rem;
+  line-height: 1.25;
+}
+.brand-intro p {
+  margin: 0 0 8px;
+}
+.brand-intro .product-icon {
+  flex: none;
+  border-radius: 12px;
+}
+.brand-intro-give {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.brand-intro-give:hover {
+  text-decoration: underline;
 }

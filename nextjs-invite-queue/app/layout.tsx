@@ -7,6 +7,7 @@ import LiveChat from '@/components/LiveChat';
 import Pwa from '@/components/Pwa';
 import LangPrefix from '@/components/LangPrefix';
 import Faq from '@/components/Faq';
+import { StaticBrandIntro } from '@/components/BrandIntro';
 import { FAQ } from '@/lib/faq';
 
 import { BASE, SITE } from '@/lib/site';
@@ -65,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <I18n>
+        <I18n fallback={<StaticBrandIntro />}>
           <TopBar />
           {children}
           <Analytics />

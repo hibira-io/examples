@@ -16,9 +16,15 @@ export function useT(): Strings {
   return useContext(Context)!.t;
 }
 
+/** The visitor's language inside <I18n>, or undefined before it is known (the static HTML). */
+export function useLangIfKnown(): Lang | undefined {
+  return useContext(Context)?.lang;
+}
+
 // The language is only known in the browser, so nothing renders before it
-// is picked (no flash of English).
-export function I18n({ children }: { children: React.ReactNode }) {
+// is picked (no flash of English). `fallback` is what the static HTML shows
+// instead, for search engines (a brand page's heading, BrandIntro).
+export function I18n({ children, fallback = null }: { children: React.ReactNode; fallback?: React.ReactNode }) {
   const [lang, setLang] = useState<Lang | null>(null);
 
   useEffect(() => setLang(detectLang()), []);
@@ -26,7 +32,7 @@ export function I18n({ children }: { children: React.ReactNode }) {
     if (lang) document.documentElement.lang = lang;
   }, [lang]);
 
-  if (!lang) return null;
+  if (!lang) return <>{fallback}</>;
   const choose = (next: Lang) => {
     saveLang(next);
     setLang(next);

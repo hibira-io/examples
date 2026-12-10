@@ -5,6 +5,7 @@ import Pusher from 'pusher-js';
 import { useLang, useT } from './I18n';
 import HeroGlobe from './HeroGlobe';
 import Link from 'next/link';
+import { brandOf } from '@/lib/brands';
 import { track } from './Analytics';
 import { ASK_URL, askBrand } from './LiveChat';
 import { api, ApiError } from '@/lib/api';
@@ -75,6 +76,7 @@ export default function QueueView({
   tls,
   view,
   turnstile = '',
+  brand,
 }: {
   appKey: string;
   host: string;
@@ -83,6 +85,8 @@ export default function QueueView({
   view: View;
   /** Cloudflare Turnstile site key: when set, sending an email code needs the check. */
   turnstile?: string;
+  /** On a brand's own page (app/[lang], lib/brands.ts): the brand this page is about. */
+  brand?: string;
 }) {
   const t = useT();
   const lang = useLang();
@@ -167,8 +171,8 @@ export default function QueueView({
   // about: show it instead of every brand again.
   const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
-    setChosen(products && view !== 'home' ? chosenProduct(products) : null);
-  }, [products, view]);
+    setChosen(products && view !== 'home' ? (brand && products.some((p) => p.id === brand) ? brand : chosenProduct(products)) : null);
+  }, [products, view, brand]);
   useEffect(() => {
     if (!uid || !pusher) return;
     const name = `private-invite-queue-${uid}`;
@@ -264,7 +268,8 @@ export default function QueueView({
           <img className="hero-logo" src={`${BASE_PATH}/brand/invite-queue.svg`} alt="" width={64} height={64} />
           <span className={'status' + (live ? ' status-connected' : '')}>{live ? t.live : t.offline}</span>
         </div>
-        <h1>{t.title}</h1>
+        {/* A brand page's heading is the brand (BrandIntro). */}
+        {brand ? <p className="hero-title">{t.title}</p> : <h1>{t.title}</h1>}
         <p className="hero-lead">{t.subtitle}</p>
         <ul className="stats" aria-live="polite">
           <li>
@@ -308,7 +313,7 @@ export default function QueueView({
                   <Link href={`/give?product=${encodeURIComponent(p.id)}`} className="button secondary" onClick={() => track('choose', { path: 'give', product: p.id })}>
                     {t.cardShare}
                   </Link>
-                  <Link href={`/get?product=${encodeURIComponent(p.id)}`} className="button primary" onClick={() => track('choose', { path: 'get', product: p.id })}>
+                  <Link href={brandOf(p.id) ? `/${p.id}/` : `/get?product=${encodeURIComponent(p.id)}`} className="button primary" onClick={() => track('choose', { path: 'get', product: p.id })}>
                     {t.cardGet}
                   </Link>
                 </span>
