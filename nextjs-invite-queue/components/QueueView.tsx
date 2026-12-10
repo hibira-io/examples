@@ -840,6 +840,7 @@ function TakenList({ me, call, name }: { me: Me; call: Call; name: (id: string) 
 
 function Give({ me, products, call, name }: { me: Me; products: Product[]; call: Call; name: (id: string) => string }) {
   const t = useT();
+  const lang = useLang();
   const [product, setProduct] = useState(products[0]?.id ?? '');
   useEffect(() => {
     const chosen = chosenProduct(products);
@@ -888,7 +889,13 @@ function Give({ me, products, call, name }: { me: Me; products: Product[]; call:
           </div>
           {(() => {
             const hosts = products.find((p) => p.id === product)?.hosts ?? [];
-            return hosts.length > 0 && <p className="small muted">{t.giveHosts(hosts.join(', '))}</p>;
+            const note = brandOf(product)?.note?.[lang];
+            return (
+              <>
+                {hosts.length > 0 && <p className="small muted">{t.giveHosts(hosts.join(', '))}</p>}
+                {note && <p className="small brand-note">{note}</p>}
+              </>
+            );
           })()}
           {max > 1 && (
             <div className="field">
