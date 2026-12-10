@@ -199,6 +199,19 @@ export class InviteQueue {
     return { token, me: this.me(user) };
   }
 
+  /**
+   * Signs in with a LINE or Facebook account (the hosted backend does the
+   * OAuth flow). The account is the provider's user ID, not its email: neither
+   * provider says the address was confirmed, so it could be someone else's.
+   * The person gets no "your turn" email (the page and push still tell them),
+   * and their real name stays out of the chat (the usual made-up name).
+   * @param {"line" | "facebook"} provider @param {string} subject @param {string} [lang]
+   */
+  async signInWith(provider, subject, lang) {
+    if ((provider !== "line" && provider !== "facebook") || !/^[A-Za-z0-9_-]{1,64}$/.test(subject)) throw new QueueError(400, "provider");
+    return this.signIn(`${provider}:${subject}`, lang);
+  }
+
   /** Google's signing keys, fetched at most once an hour. */
   async googleJwks() {
     const now = this.now();
@@ -383,7 +396,7 @@ export class InviteQueue {
       const u = this.users.get(e.uid);
       if (u) {
         await this.notify(u.uid);
-        await this.sendMail({ to: u.email, kind: "turn", lang: u.lang, product: this.productName(code.product, u.lang), deadline: e.deadline, link: this.siteUrl }).catch(() => {});
+        if (u.email.includes("@")) await this.sendMail({ to: u.email, kind: "turn", lang: u.lang, product: this.productName(code.product, u.lang), deadline: e.deadline, link: this.siteUrl }).catch(() => {});
       }
     }
     if (changed) await this.announce();
@@ -479,7 +492,9 @@ export class InviteQueue {
     given.sort((a, b) => b.at - a.at || b.id - a.id);
     return {
       uid: u.uid,
-      email: u.email,
+      // A LINE or Facebook account (signInWith) has no email here.
+      email: u.email.includes("@") ? u.email : "",
+      via: u.email.includes("@") ? "email" : u.email.split(":")[0],
       name: u.name,
       admin: Boolean(u.admin || this.admins.has(u.email)),
       banned: u.banned,

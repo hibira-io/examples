@@ -23,7 +23,7 @@ export function viewOf(pathname: string): { view: View; brand?: string } {
 export default function DemoQueuePage() {
   const t = useT();
   const { view, brand } = viewOf(usePathname() ?? '/');
-  const [config, setConfig] = useState<{ key: string; host: string; port: number; tls: boolean; turnstile?: string; google?: string } | null>(null);
+  const [config, setConfig] = useState<{ key: string; host: string; port: number; tls: boolean; turnstile?: string; google?: string; providers?: string[] } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -40,5 +40,5 @@ export default function DemoQueuePage() {
     );
   }
   if (!config) return null;
-  return <QueueView appKey={config.key} host={config.host} port={config.port} tls={config.tls} view={view} turnstile={config.turnstile} brand={brand} google={config.google} />;
+  return <QueueView appKey={config.key} host={config.host} port={config.port} tls={config.tls} view={view} turnstile={config.turnstile} brand={brand} google={config.google} providers={config.providers} />;
 }
