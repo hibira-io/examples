@@ -334,6 +334,29 @@ export default function QueueView({
     </ul>
   );
 
+  const rules = (
+    <section className="card rules">
+      <h2>{t.rulesTitle}</h2>
+      <ul>
+        {t.rules(state.holdHours).map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+    </section>
+  );
+  const powered = (
+    <section className="card powered">
+      <h2>{t.poweredTitle}</h2>
+      <p>{t.poweredBody}</p>
+      <p className="actions">
+        <a className="button primary" href={SIGNUP_URL} onClick={() => track('signup_click', { source: 'invite_queue' })}>
+          {t.poweredCta}
+        </a>
+        <a href={SOURCE_URL}>{t.poweredSource}</a>
+      </p>
+    </section>
+  );
+
   return (
     <main className={'queue' + (brand ? ' queue-brand' : '')}>
       {brand ? (
@@ -366,8 +389,14 @@ export default function QueueView({
         </p>
       )}
 
-      {view === 'home' ? (
-        <Directory products={directory} name={name} href={brandHref} lang={lang} />
+      {view === 'home' || pickFirst ? (
+        <Directory
+          products={directory}
+          name={name}
+          href={view === 'give' ? (id) => `/give?product=${encodeURIComponent(id)}` : brandHref}
+          lang={lang}
+          cta={view !== 'give'}
+        />
       ) : view === 'vendor' ? (
         <div className="vendor-page">
           {!me ? (
@@ -382,10 +411,9 @@ export default function QueueView({
             </>
           )}
         </div>
-      ) : null}
-
-      {view !== 'vendor' && (
-        <div className="grid">
+      ) : (
+        // A brand picked: what to do on the left, the account and the rules beside it.
+        <div className="workspace">
           <div className="col">
             {chosenP && (
               <section className="card chosen" aria-labelledby="chosen-title">
@@ -406,75 +434,46 @@ export default function QueueView({
                       <strong>{chosenP.waiting}</strong> {t.colWaiting}
                     </span>
                   </span>
+                  {brand && (
+                    <div className="segmented" role="tablist">
+                      <button type="button" role="tab" aria-selected={mode === 'get'} className={mode === 'get' ? 'on' : ''} onClick={() => setMode('get')}>
+                        {t.modeGet}
+                      </button>
+                      <button type="button" role="tab" aria-selected={mode === 'give'} className={mode === 'give' ? 'on' : ''} onClick={() => setMode('give')}>
+                        {t.modeGive}
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {brand && (
-                  <div className="segmented" role="tablist">
-                    <button type="button" role="tab" aria-selected={mode === 'get'} className={mode === 'get' ? 'on' : ''} onClick={() => setMode('get')}>
-                      {t.modeGet}
-                    </button>
-                    <button type="button" role="tab" aria-selected={mode === 'give'} className={mode === 'give' ? 'on' : ''} onClick={() => setMode('give')}>
-                      {t.modeGive}
-                    </button>
-                  </div>
-                )}
               </section>
             )}
 
-            {view === 'home' || pickFirst ? (
-              me && !pickFirst && <Account me={me} call={call} onSignOut={signOut} />
-            ) : !me ? (
+            {!me ? (
               <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} title={chosenP && view === 'get' && !(brand && mode === 'give') ? t.signInFor(name(chosenP.id)) : undefined} />
-            ) : (
+            ) : view === 'get' && (!brand || mode === 'get') ? (
               <>
-                {view === 'get' && (!brand || mode === 'get') ? (
-                  <>
-                    {/* The code just taken comes first; an offer waiting to be taken comes before it. */}
-                    {me.taken.length > 0 && !hasOffer && <TakenList me={me} call={call} name={name} />}
-                    <Line me={me} products={directory} call={call} name={name} lang={lang} preset={chosen ?? undefined} />
-                    {me.taken.length > 0 && hasOffer && <TakenList me={me} call={call} name={name} />}
-                  </>
-                ) : (
-                  <Give me={me} products={state.products} call={call} name={name} preset={chosen ?? undefined} />
-                )}
-                <Account me={me} call={call} onSignOut={signOut} />
+                {/* The code just taken comes first; an offer waiting to be taken comes before it. */}
+                {me.taken.length > 0 && !hasOffer && <TakenList me={me} call={call} name={name} />}
+                <Line me={me} products={directory} call={call} name={name} lang={lang} preset={chosen ?? undefined} />
+                {me.taken.length > 0 && hasOffer && <TakenList me={me} call={call} name={name} />}
               </>
+            ) : (
+              <Give me={me} products={state.products} call={call} name={name} preset={chosen ?? undefined} onBrandPage={Boolean(brand)} />
             )}
-
-            {pickFirst && (
-              <section className="card">
-                <h2>{view === 'give' ? t.pickTitle : t.products}</h2>
-                <ul className="brand-cards brand-cards-compact">
-                  {directory.map((p) => (
-                    <li key={p.id}>
-                      <BrandCard product={p} name={name(p.id)} href={view === 'give' ? `/give?product=${encodeURIComponent(p.id)}` : brandHref(p.id)} lang={lang} />
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            <section className="card rules">
-              <h2>{t.rulesTitle}</h2>
-              <ul>
-                {t.rules(state.holdHours).map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </section>
+            {me && <Account me={me} call={call} onSignOut={signOut} />}
           </div>
-
           <div className="col">
-            <section className="card powered">
-              <h2>{t.poweredTitle}</h2>
-              <p>{t.poweredBody}</p>
-              <p className="actions">
-                <a className="button primary" href={SIGNUP_URL} onClick={() => track('signup_click', { source: 'invite_queue' })}>
-                  {t.poweredCta}
-                </a>
-                <a href={SOURCE_URL}>{t.poweredSource}</a>
-              </p>
-            </section>
+            {rules}
+            {powered}
           </div>
+        </div>
+      )}
+
+      {view !== 'vendor' && (view === 'home' || pickFirst) && (
+        <div className="info-row">
+          {me && <Account me={me} call={call} onSignOut={signOut} />}
+          {rules}
+          {powered}
         </div>
       )}
       {view !== 'vendor' && <ChatDock messages={state.chat} me={me} call={call} online={online} />}
@@ -843,7 +842,7 @@ function TakenList({ me, call, name }: { me: Me; call: Call; name: (id: string) 
   );
 }
 
-function Give({ me, products, call, name, preset }: { me: Me; products: Product[]; call: Call; name: (id: string) => string; preset?: string }) {
+function Give({ me, products, call, name, preset, onBrandPage = false }: { me: Me; products: Product[]; call: Call; name: (id: string) => string; preset?: string; onBrandPage?: boolean }) {
   const t = useT();
   const lang = useLang();
   const [product, setProduct] = useState(products[0]?.id ?? '');
@@ -899,7 +898,8 @@ function Give({ me, products, call, name, preset }: { me: Me; products: Product[
           )}
           {(() => {
             const hosts = products.find((p) => p.id === product)?.hosts ?? [];
-            const note = brandOf(product)?.note?.[lang];
+            // A brand page already shows its note above.
+            const note = onBrandPage ? undefined : brandOf(product)?.note?.[lang];
             return (
               <>
                 {hosts.length > 0 && <p className="small muted">{t.giveHosts(hosts.join(', '))}</p>}
@@ -1122,7 +1122,7 @@ function BrandCard({ product: p, name, href, lang }: { product: Product; name: s
 }
 
 /** The first page: every brand, searchable, the ones with codes first. */
-function Directory({ products, name, href, lang }: { products: Product[]; name: (id: string) => string; href: (id: string) => string; lang: string }) {
+function Directory({ products, name, href, lang, cta = true }: { products: Product[]; name: (id: string) => string; href: (id: string) => string; lang: string; cta?: boolean }) {
   const t = useT();
   const [q, setQ] = useState('');
   const [ready, setReady] = useState(false);
@@ -1133,9 +1133,11 @@ function Directory({ products, name, href, lang }: { products: Product[]; name: 
     <section className="directory" aria-labelledby="pick-title">
       <div className="directory-head">
         <h2 id="pick-title">{t.pickTitle}</h2>
-        <Link href="/give" className="button secondary share-cta">
-          {t.shareCta}
-        </Link>
+        {cta && (
+          <Link href="/give" className="button secondary share-cta">
+            {t.shareCta}
+          </Link>
+        )}
       </div>
       <div className="directory-tools">
         <label className="search">
