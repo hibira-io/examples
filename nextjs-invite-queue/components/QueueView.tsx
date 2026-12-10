@@ -461,9 +461,11 @@ export default function QueueView({
               <Give me={me} products={state.products} call={call} name={name} preset={chosen ?? undefined} onBrandPage={Boolean(brand)} />
             )}
             {me && <Account me={me} call={call} onSignOut={signOut} />}
+            {CHAT_INLINE && rules}
           </div>
           <div className="col">
-            {rules}
+            {CHAT_INLINE && <Chat messages={state.chat} me={me} call={call} />}
+            {!CHAT_INLINE && rules}
             {powered}
           </div>
         </div>
@@ -473,10 +475,11 @@ export default function QueueView({
         <div className="info-row">
           {me && <Account me={me} call={call} onSignOut={signOut} />}
           {rules}
+          {CHAT_INLINE && <Chat messages={state.chat} me={me} call={call} />}
           {powered}
         </div>
       )}
-      {view !== 'vendor' && <ChatDock messages={state.chat} me={me} call={call} online={online} />}
+      {view !== 'vendor' && !CHAT_INLINE && <ChatDock messages={state.chat} me={me} call={call} online={online} />}
     </main>
   );
 }
@@ -496,6 +499,9 @@ function notify(title: string, body: string) {
 type Run = <T>(fn: () => Promise<T>) => Promise<T | undefined>;
 /** Spare places at which the share form says codes go out in turns. */
 const SUPPLY_NOTE_MIN = 3;
+
+/** Chat room inline in the page (true) or as the floating button (false). */
+const CHAT_INLINE = process.env.NEXT_PUBLIC_CHAT_INLINE === '1';
 
 type Call = (path: string, body?: unknown) => Promise<({ me?: Me } & Record<string, unknown>) | undefined>;
 
