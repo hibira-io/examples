@@ -39,7 +39,7 @@ const DONOR_MAX_OPEN = 10;
 export const NEW_DONOR_MAX_OPEN = 1;
 const GIVE_MAX = 5;
 // One code can go to at most this many people (Product.uses).
-const USES_MAX = 10;
+const USES_MAX = 30;
 const CODE_MAX = 300;
 export const STRIKES_BLOCK = 3;
 const CHAT_KEEP = 100;
