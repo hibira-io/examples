@@ -77,6 +77,7 @@ export default function QueueView({
   view,
   turnstile = '',
   brand,
+  google = '',
 }: {
   appKey: string;
   host: string;
@@ -87,6 +88,8 @@ export default function QueueView({
   turnstile?: string;
   /** On a brand's own page (app/[lang], lib/brands.ts): the brand this page is about. */
   brand?: string;
+  /** Google OAuth client ID: when set, the sign-in card has a "Sign in with Google" button too. */
+  google?: string;
 }) {
   const t = useT();
   const lang = useLang();
@@ -355,7 +358,7 @@ export default function QueueView({
           {!me ? (
             <>
               <VendorIntro />
-              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} />
+              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} />
             </>
           ) : (
             <>
@@ -402,7 +405,7 @@ export default function QueueView({
                     </div>
                   </section>
                 )}
-                <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} />
+                <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} />
               </>
             ) : (
               <>
@@ -491,7 +494,7 @@ function notify(title: string, body: string) {
 type Run = <T>(fn: () => Promise<T>) => Promise<T | undefined>;
 type Call = (path: string, body?: unknown) => Promise<({ me?: Me } & Record<string, unknown>) | undefined>;
 
-function SignIn({ lang, onDone, run, turnstile }: { lang: string; onDone: (token: string, me: Me) => void; run: Run; turnstile: string }) {
+function SignIn({ lang, onDone, run, turnstile, google }: { lang: string; onDone: (token: string, me: Me) => void; run: Run; turnstile: string; google: string }) {
   const t = useT();
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -524,10 +527,29 @@ function SignIn({ lang, onDone, run, turnstile }: { lang: string; onDone: (token
     if (res) onDone(res.token, res.me);
   };
 
+  const withGoogle = async (credential: string) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    const res = await run(() => api<{ token: string; me: Me }>('/auth/google', '', { credential, lang }));
+    if (res) track('login', { method: 'google' });
+    inFlight.current = false;
+    setBusy(false);
+    if (res) onDone(res.token, res.me);
+  };
+
   return (
     <section className="card">
-      <h2>{t.signInTitle}</h2>
+      <h2>{google ? t.signInAny : t.signInTitle}</h2>
       <p className="muted small">{t.signInHint}</p>
+      {google && !sent && (
+        <>
+          <GoogleButton clientId={google} lang={lang} onCredential={withGoogle} />
+          <p className="or small muted" aria-hidden="true">
+            <span>{t.orEmail}</span>
+          </p>
+        </>
+      )}
       {human.on && <div ref={human.ref} className="human" />}
       {!sent ? (
         <form onSubmit={send} className="row">
@@ -1092,6 +1114,57 @@ function loadTurnstile(): Promise<Turnstile> {
     document.head.appendChild(s);
   });
   return turnstileScript;
+}
+
+type GoogleId = {
+  initialize(o: Record<string, unknown>): void;
+  renderButton(el: HTMLElement, o: Record<string, unknown>): void;
+};
+
+let googleScript: Promise<GoogleId> | null = null;
+
+function loadGoogle(): Promise<GoogleId> {
+  googleScript ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => {
+      const id = (window as unknown as { google?: { accounts?: { id?: GoogleId } } }).google?.accounts?.id;
+      if (id) resolve(id);
+      else reject(new Error('google'));
+    };
+    s.onerror = () => {
+      googleScript = null;
+      reject(new Error('google'));
+    };
+    document.head.appendChild(s);
+  });
+  return googleScript;
+}
+
+// Google's own "Sign in with Google" button (Google Identity Services): it
+// hands back an ID token, which the server checks (POST /auth/google).
+function GoogleButton({ clientId, lang, onCredential }: { clientId: string; lang: string; onCredential: (credential: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const cb = useRef(onCredential);
+  cb.current = onCredential;
+  useEffect(() => {
+    let gone = false;
+    loadGoogle().then(
+      (id) => {
+        if (gone || !ref.current) return;
+        id.initialize({ client_id: clientId, callback: (r: { credential?: string }) => r.credential && cb.current(r.credential), ux_mode: 'popup' });
+        const dark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
+        ref.current.replaceChildren();
+        id.renderButton(ref.current, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', logo_alignment: 'center', locale: lang, width: Math.min(ref.current.clientWidth || 320, 400) });
+      },
+      () => {},
+    );
+    return () => {
+      gone = true;
+    };
+  }, [clientId, lang]);
+  return <div ref={ref} className="google-button" />;
 }
 
 // Cloudflare Turnstile before an email code goes out. It shows itself only

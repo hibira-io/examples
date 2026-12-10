@@ -89,11 +89,13 @@ export class InviteQueue {
    * @param {{ storage: Storage, products: Product[], publish?: (channel: string, event: string, data: unknown) => Promise<unknown>,
    *   sendMail?: (m: Mail) => Promise<unknown>, admins?: string[], siteUrl?: string, now?: () => number, random?: (n: number) => string,
    *   verifyHuman?: (token: string, ip: string) => Promise<boolean>, fetch?: typeof fetch,
+   *   googleClientId?: string,
    *   resolveTxt?: (name: string) => Promise<string[]> }} o
    *   verifyHuman, when given, checks the bot challenge (e.g. Cloudflare Turnstile) that the page
    *   sends as body.human before an email code goes out. fetch sends vendors' webhooks, and
    *   resolveTxt reads a domain's TXT records (by default both use the global fetch, the latter
-   *   through Cloudflare's DNS over HTTPS).
+   *   through Cloudflare's DNS over HTTPS). googleClientId, when given, also lets people sign
+   *   in with Google (POST /auth/google with the ID token from Google's button).
    */
   constructor(o) {
     this.storage = o.storage;
@@ -107,6 +109,8 @@ export class InviteQueue {
     this.publish = o.publish ?? (async () => {});
     this.sendMail = o.sendMail ?? (async () => {});
     this.verifyHuman = o.verifyHuman ?? null;
+    this.googleClientId = o.googleClientId ?? "";
+    /** @type {{ keys: JsonWebKey[], exp: number } | null} */ this.googleKeys = null;
     this.admins = new Set((o.admins ?? []).map((e) => e.trim().toLowerCase()).filter(Boolean));
     this.siteUrl = o.siteUrl ?? "";
     this.now = o.now ?? Date.now;
@@ -168,6 +172,41 @@ export class InviteQueue {
       if (err instanceof QueueError) return { status: err.status, body: { error: err.code } };
       throw err;
     }
+  }
+
+  /**
+   * A session for the person with this (verified) email, made a member on
+   * their first sign-in.
+   * @param {string} email @param {unknown} lang
+   */
+  async signIn(email, lang) {
+    const now = this.now();
+    let user = this.users.get(this.byEmail.get(email) ?? "");
+    if (user?.banned) throw new QueueError(403, "banned");
+    if (!user) {
+      let uid = this.random(10);
+      while (this.users.has(uid)) uid = this.random(10);
+      user = { uid, email, name: defaultName(uid), lang: cleanLang(lang), strikes: 0, blocked: false, banned: false, seen: now, cooldownUntil: 0, reported: 0 };
+    }
+    user.lang = cleanLang(lang ?? user.lang);
+    user.seen = now;
+    await this.saveUser(user);
+    const token = this.random(32);
+    const session = { uid: user.uid, exp: now + SESSION_MS };
+    const key = await sha256(token);
+    this.sessions.set(key, session);
+    await this.storage.put(`s:${key}`, session);
+    return { token, me: this.me(user) };
+  }
+
+  /** Google's signing keys, fetched at most once an hour. */
+  async googleJwks() {
+    const now = this.now();
+    if (this.googleKeys && this.googleKeys.exp > now) return this.googleKeys.keys;
+    const res = await this.fetch("https://www.googleapis.com/oauth2/v3/certs", {});
+    const data = /** @type {{ keys?: JsonWebKey[] }} */ (await res.json());
+    this.googleKeys = { keys: data.keys ?? [], exp: now + 3_600_000 };
+    return this.googleKeys.keys;
   }
 
   /** The person a session token belongs to, or null. @param {string} token */
@@ -697,25 +736,21 @@ const ROUTES = {
     }
     otp.exp = 0;
     await this.storage.put(`o:${email}`, otp);
-    let user = this.users.get(this.byEmail.get(email) ?? "");
-    if (user?.banned) throw new QueueError(403, "banned");
-    if (!user) {
-      let uid = this.random(10);
-      while (this.users.has(uid)) uid = this.random(10);
-      user = { uid, email, name: defaultName(uid), lang: cleanLang(body.lang), strikes: 0, blocked: false, banned: false, seen: now, cooldownUntil: 0, reported: 0 };
-    }
-    user.lang = cleanLang(body.lang ?? user.lang);
-    user.seen = now;
-    await this.saveUser(user);
-    const token = this.random(32);
-    const session = { uid: user.uid, exp: now + SESSION_MS };
-    const key = await sha256(token);
-    this.sessions.set(key, session);
-    await this.storage.put(`s:${key}`, session);
-    return { token, me: this.me(user) };
+    return this.signIn(email, body.lang);
+  },
+
+  // Sign in with Google: the ID token from Google's button, checked here
+  // (signature, audience, expiry), stands in for the email code.
+  async "POST /auth/google"({ body }) {
+    if (!this.googleClientId) throw new QueueError(404, "not_found");
+    const claims = await verifyGoogleIdToken(String(body.credential ?? "").slice(0, 4096), this.googleClientId, this.now(), () => this.googleJwks());
+    if (!claims) throw new QueueError(400, "google");
+    if (claims.email_verified !== true && claims.email_verified !== "true") throw new QueueError(400, "google");
+    return this.signIn(cleanEmail(claims.email), body.lang);
   },
 
   async "POST /auth/logout"({ token }) {
+
     if (!token) return { ok: true };
     const key = await sha256(token);
     if (this.sessions.has(key)) await this.del(this.sessions, key, `s:${key}`);
@@ -1302,6 +1337,39 @@ export function randomId(n) {
 export async function sha256(s) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** @param {string} s */
+function b64url(s) {
+  const b = atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "="));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+}
+
+/**
+ * The claims of a Google ID token (RS256, from Google's button), or null when
+ * the signature, issuer, audience or expiry is wrong.
+ * @param {string} raw @param {string} clientId @param {number} now @param {() => Promise<JsonWebKey[]>} keys
+ * @returns {Promise<{ email?: string, email_verified?: boolean | string, sub?: string } | null>}
+ */
+export async function verifyGoogleIdToken(raw, clientId, now, keys) {
+  try {
+    const [h, p, sig] = raw.split(".");
+    if (!h || !p || !sig) return null;
+    const header = JSON.parse(new TextDecoder().decode(b64url(h)));
+    const claims = JSON.parse(new TextDecoder().decode(b64url(p)));
+    if (header.alg !== "RS256") return null;
+    const jwk = (await keys()).find((k) => /** @type {any} */ (k).kid === header.kid);
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey("jwk", { kty: jwk.kty, n: jwk.n, e: jwk.e, alg: "RS256", ext: true }, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64url(sig), new TextEncoder().encode(`${h}.${p}`));
+    if (!ok) return null;
+    if (claims.iss !== "accounts.google.com" && claims.iss !== "https://accounts.google.com") return null;
+    if (claims.aud !== clientId) return null;
+    if (!(Number(claims.exp) * 1000 > now)) return null;
+    return claims;
+  } catch {
+    return null;
+  }
 }
 
 /** In-memory Storage, for this app's own server and tests. */

@@ -38,6 +38,8 @@ export function queue(): InviteQueue {
       },
       // With Turnstile keys set, an email code needs Cloudflare's bot check.
       verifyHuman: process.env.TURNSTILE_SECRET_KEY ? verifyTurnstile : undefined,
+      // With a Google OAuth client ID, "Sign in with Google" works next to email codes.
+      googleClientId: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID,
     });
     // Offers that run out move on even when nobody calls the API.
     g.inviteTimer ??= setInterval(() => g.inviteQueue?.tick().catch(console.error), 30_000);
