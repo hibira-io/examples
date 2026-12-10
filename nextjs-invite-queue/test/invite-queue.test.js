@@ -531,3 +531,40 @@ test("a place stored for several brands keeps one", async () => {
   const me = (await call("GET", "/state", undefined, old)).body.me;
   assert.deepEqual(me.entries.map((e) => e.product), ["alpha"]);
 });
+
+test("sign in with Google: a verified ID token for this client is a session; others are refused", async () => {
+  const { generateKeyPairSync, createSign } = await import("node:crypto");
+  const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "k1", alg: "RS256", use: "sig" };
+  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const t = 1_800_000_000_000;
+  const idToken = (claims, kid = "k1") => {
+    const head = b64({ alg: "RS256", kid, typ: "JWT" });
+    const body = b64({ iss: "https://accounts.google.com", aud: "cid", exp: t / 1000 + 600, email: "G@Example.com", email_verified: true, ...claims });
+    const sig = createSign("RSA-SHA256").update(`${head}.${body}`).sign(privateKey).toString("base64url");
+    return `${head}.${body}.${sig}`;
+  };
+  let certs = 0;
+  const q = new InviteQueue({
+    storage: new MemoryStorage(),
+    products: PRODUCTS,
+    now: () => t,
+    googleClientId: "cid",
+    fetch: async () => (certs++, { json: async () => ({ keys: [jwk] }) }),
+  });
+  const call = (body) => q.handle({ method: "POST", path: "/auth/google", body, token: "", ip: "1.1.1.1" });
+  const ok = await call({ credential: idToken({}), lang: "ja" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.ok(ok.body.token);
+  assert.equal(ok.body.me.email, "g@example.com");
+  // The same email by Google or by email code is the same person.
+  const again = await call({ credential: idToken({}) });
+  assert.equal(again.body.me.uid, ok.body.me.uid);
+  assert.equal(certs, 1);
+  for (const bad of [idToken({ aud: "other" }), idToken({ iss: "evil.example" }), idToken({ exp: t / 1000 - 1 }), idToken({ email_verified: false }), idToken({}, "nope"), idToken({}).slice(0, -4) + "AAAA", "x.y.z", ""]) {
+    assert.equal((await call({ credential: bad })).status, 400, bad);
+  }
+  // Without a client ID there is no Google sign-in.
+  const off = new InviteQueue({ storage: new MemoryStorage(), products: PRODUCTS });
+  assert.equal((await off.handle({ method: "POST", path: "/auth/google", body: { credential: idToken({}) }, token: "", ip: "" })).status, 404);
+});

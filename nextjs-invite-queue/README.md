@@ -80,6 +80,10 @@ that sends the two emails (`kind: "code"` and `kind: "turn"`).
 - **Bot check:** set `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and
   `TURNSTILE_SECRET_KEY` from a Cloudflare Turnstile widget, and sending an
   email code needs the check (`verifyHuman` in `InviteQueue`).
+- **Sign in with Google:** set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` (a Google OAuth
+  client ID with this page's origin under Authorized JavaScript origins) and
+  the sign-in card gets Google's button next to the email code; the server
+  checks the ID token itself (`googleClientId` in `InviteQueue`).
 - **Moderators:** `INVITE_ADMINS`, a comma-separated list of emails. After
   signing in they can remove chat messages and ban people.
 - **Timing:** `HOLD_MS` (how long an offer waits), `CLAIM_COOLDOWN_MS` (how
