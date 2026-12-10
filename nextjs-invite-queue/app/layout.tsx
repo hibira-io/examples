@@ -63,12 +63,23 @@ const JSON_LD = SITE && {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <Root>{children}</Root>;
+}
+
+/**
+ * The page around every route. `app`, when given, is the queue itself, kept
+ * here so it stays mounted while the visitor moves between its views (the
+ * hosted copy, layout.demo.tsx): the connection, the line and the hero stay
+ * as they are and only the view changes.
+ */
+export function Root({ children, app }: { children: React.ReactNode; app?: React.ReactNode }) {
   return (
     <html lang="en">
       <body>
         <I18n fallback={<StaticBrandIntro />}>
           <TopBar />
           {children}
+          {app}
           <Analytics />
           {SITE && <LiveChat />}
         </I18n>

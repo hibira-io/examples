@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import DemoQueuePage from '@/components/DemoQueuePage';
 import BrandIntro from '@/components/BrandIntro';
 import { LANGS, type Lang } from '@/lib/i18n';
 import { LANG_SLUGS } from '@/lib/seo';
@@ -32,10 +31,5 @@ export default async function BrandPage({ params }: { params: Promise<{ lang: st
   const b = brandOf(brand);
   const l = langOf(lang);
   if (!b || !l) notFound();
-  return (
-    <>
-      <BrandIntro brand={b} lang={l} />
-      <DemoQueuePage view="get" brand={b.id} />
-    </>
-  );
+  return <BrandIntro brand={b} lang={l} />;
 }
