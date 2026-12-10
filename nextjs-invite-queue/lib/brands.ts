@@ -11,7 +11,8 @@ import { BASE, LOCALE_PREFIX, SITE } from './site';
 // (web/portal/src/lib/tools.ts, the sitemap). A brand the queue lists
 // without a page here (a vendor's own) still works through /get?product=.
 
-export type Brand = { id: string; icon: string; uses: number; names: Record<Lang, string> };
+/** note: the brand's own rules worth knowing before lining up or giving (shown on its page and the give form). */
+export type Brand = { id: string; icon: string; uses: number; names: Record<Lang, string>; note?: Record<Lang, string> };
 
 export const BRANDS: Brand[] = [
   { id: 'claude-code', icon: 'claude-code.png', uses: 3, names: { en: "Claude Code guest passes", 'zh-TW': "Claude Code 分享碼", 'zh-CN': "Claude Code 分享码", ja: "Claude Code のゲストパス", ko: "Claude Code 게스트 패스", th: "Guest pass ของ Claude Code", vi: "Guest pass Claude Code" } },
@@ -32,7 +33,7 @@ export const BRANDS: Brand[] = [
   { id: 'doubao', icon: 'doubao.png', uses: 5, names: { en: "Doubao referral codes", 'zh-TW': "豆包 推薦碼", 'zh-CN': "豆包 推荐码", ja: "Doubao の紹介コード", ko: "Doubao 추천 코드", th: "โค้ดแนะนำ Doubao", vi: "Mã giới thiệu Doubao" } },
   { id: 'felo', icon: 'felo.png', uses: 5, names: { en: "Felo referral codes", 'zh-TW': "Felo 推薦碼", 'zh-CN': "Felo 推荐码", ja: "Felo の紹介コード", ko: "Felo 추천 코드", th: "โค้ดแนะนำ Felo", vi: "Mã giới thiệu Felo" } },
   { id: 'tripo', icon: 'tripo.png', uses: 5, names: { en: "Tripo referral codes", 'zh-TW': "Tripo 推薦碼", 'zh-CN': "Tripo 推荐码", ja: "Tripo の紹介コード", ko: "Tripo 추천 코드", th: "โค้ดแนะนำ Tripo", vi: "Mã giới thiệu Tripo" } },
-  { id: 'muse', icon: 'muse.png', uses: 20, names: { en: "Muse invite codes", 'zh-TW': "Muse 邀請碼", 'zh-CN': "Muse 邀请码", ja: "Muse の招待コード", ko: "Muse 초대 코드", th: "โค้ดเชิญ Muse", vi: "Mã mời Muse" } },
+  { id: 'muse', icon: 'muse.png', uses: 30, note: { en: "Only new Muse accounts can redeem a code, within 48 hours of signing up (Settings > Redeem invite code). Giving one? Pick the uses left that your Muse invite panel shows.", 'zh-TW': "Muse 只有新帳號能兌換，而且要在註冊後 48 小時內（設定 > 兌換邀請碼）。要分享的話，人數請選你 Muse 邀請頁上顯示的剩餘次數。", 'zh-CN': "Muse 只有新账号能兑换，而且要在注册后 48 小时内（设置 > 兑换邀请码）。要分享的话，人数请选你 Muse 邀请页上显示的剩余次数。", ja: "Muse のコードを使えるのは新規アカウントだけで、登録から 48 時間以内です（設定 > 招待コードを使う）。譲るときは、Muse の招待画面に出ている残り回数を選んでください。", ko: "Muse 코드는 신규 계정만, 가입 후 48시간 안에 사용할 수 있습니다(설정 > 초대 코드 사용). 나눠 줄 때는 Muse 초대 화면에 표시된 남은 횟수를 선택하세요.", th: "Muse ใช้โค้ดได้เฉพาะบัญชีใหม่ ภายใน 48 ชั่วโมงหลังสมัคร (การตั้งค่า > ใช้โค้ดเชิญ) ถ้าจะแบ่งปัน ให้เลือกจำนวนครั้งที่เหลือตามที่หน้าคำเชิญของ Muse แสดง", vi: "Chỉ tài khoản Muse mới tạo mới đổi được mã, trong 48 giờ sau khi đăng ký (Cài đặt > Đổi mã mời). Khi tặng, hãy chọn số lượt còn lại hiển thị trong trang mời của Muse." }, names: { en: "Muse invite codes", 'zh-TW': "Muse 邀請碼", 'zh-CN': "Muse 邀请码", ja: "Muse の招待コード", ko: "Muse 초대 코드", th: "โค้ดเชิญ Muse", vi: "Mã mời Muse" } },
 ];
 
 export const brandOf = (id: string | null | undefined): Brand | undefined => BRANDS.find((b) => b.id === id);

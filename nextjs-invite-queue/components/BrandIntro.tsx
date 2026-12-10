@@ -32,6 +32,7 @@ export default function BrandIntro({ brand, lang: pageLang }: { brand: Brand; la
       <div>
         <h1>{brand.names[lang]}</h1>
         <p className="muted">{description}</p>
+        {brand.note && <p className="brand-intro-note small">{brand.note[lang]}</p>}
         <Link href={`/give?product=${encodeURIComponent(brand.id)}`} className="brand-intro-give">
           {GIVE[lang]}
         </Link>
