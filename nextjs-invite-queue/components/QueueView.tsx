@@ -594,7 +594,11 @@ function SignIn({
               key={p}
               className={`provider-button provider-${p}`}
               href={`${API}/auth/${p}/start?${new URLSearchParams({ return: pageUrl, lang })}`}
-              onClick={() => sessionStorage.setItem(PROVIDER_KEY, p)}
+              onClick={(e) => {
+                sessionStorage.setItem(PROVIDER_KEY, p);
+                // The view may have changed without a reload: come back to the page as it is now.
+                e.currentTarget.href = `${API}/auth/${p}/start?${new URLSearchParams({ return: window.location.href.split('#')[0], lang })}`;
+              }}
             >
               <ProviderLogo id={p} />
               <span>{t.continueWith(PROVIDER_NAMES[p])}</span>
