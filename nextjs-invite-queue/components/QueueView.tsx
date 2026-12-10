@@ -1024,6 +1024,24 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (on:
 
 /** A number from 1 to max as a row of buttons (no native select). */
 function Steps({ max, value, onChange, labelledBy }: { max: number; value: number; onChange: (n: number) => void; labelledBy: string }) {
+  // Up to 10, one button per number; past that, a − / + stepper keeps the row short.
+  if (max > 10) {
+    const set = (n: number) => onChange(Math.min(max, Math.max(1, n)));
+    return (
+      <div className="steps stepper" role="group" aria-labelledby={labelledBy}>
+        <button type="button" aria-label={String(Math.max(1, value - 1))} disabled={value <= 1} onClick={() => set(value - 1)}>
+          −
+        </button>
+        <output aria-live="polite">{value}</output>
+        <button type="button" aria-label={String(Math.min(max, value + 1))} disabled={value >= max} onClick={() => set(value + 1)}>
+          +
+        </button>
+        <button type="button" className={value === max ? 'on' : ''} aria-label={String(max)} onClick={() => set(max)}>
+          {max}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className="steps" role="radiogroup" aria-labelledby={labelledBy}>
       {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
