@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { pageLangOf } from './BrandIntro';
 import { FAQ } from '@/lib/faq';
 import { CONSENT_TEXT } from '@/lib/consent';
 import { GA_ID, OPEN_CONSENT } from './Analytics';
 import { LANG_EVENT, detectLang, type Lang } from '@/lib/i18n';
 
-// Rendered in the static HTML (in English) so search engines and AI answer
-// engines can read it; the browser then shows the visitor's language.
+// Rendered in the static HTML (in the page's language, /ja/ in Japanese) so
+// search engines and AI answer engines can read it; the browser then shows
+// the visitor's language.
 export default function Faq() {
-  const [lang, setLang] = useState<Lang>('en');
+  const pathname = usePathname() ?? '';
+  const [lang, setLang] = useState<Lang>(() => pageLangOf(pathname) ?? 'en');
   useEffect(() => {
     setLang(detectLang());
     const follow = (e: Event) => setLang((e as CustomEvent<Lang>).detail);
