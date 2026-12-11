@@ -7,6 +7,7 @@ import { LANGS, type Lang } from '@/lib/i18n';
 import { LANG_SLUGS } from '@/lib/seo';
 import { useLangIfKnown } from './I18n';
 import { BASE_PATH } from '@/lib/demo';
+import { STRINGS } from '@/lib/strings';
 
 const GIVE: Record<Lang, string> = {
   en: 'Have one to spare? Share it',
@@ -41,14 +42,38 @@ export default function BrandIntro({ brand, lang: pageLang }: { brand: Brand; la
   );
 }
 
+/** The language a page's address is in: / and /muse/ are English, /ja/ and /ja/muse/ Japanese. */
+export function pageLangOf(pathname: string): Lang | undefined {
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts.length === 0) return 'en';
+  const lang = LANGS.find((l) => l !== 'en' && LANG_SLUGS[l] === parts[0]);
+  if (lang) return parts.length <= 2 ? lang : undefined;
+  return parts.length === 1 ? 'en' : undefined;
+}
+
 /**
  * What the static HTML shows before the language is known (<I18n fallback>):
- * on a brand page (/muse/, /ja/muse/), its heading in the page's language,
- * so search engines read it; elsewhere nothing.
+ * on a brand page (/muse/, /ja/muse/), its heading in the page's language;
+ * on the first page (/, /ja/), the queue's heading and subtitle in the
+ * page's language. Search engines read these; the browser then shows the
+ * live queue in the visitor's language.
  */
 export function StaticBrandIntro() {
-  const parts = (usePathname() ?? '').split('/').filter(Boolean);
-  const lang = parts.length === 2 ? LANGS.find((l) => l !== 'en' && LANG_SLUGS[l] === parts[0]) : parts.length === 1 ? 'en' : undefined;
+  const pathname = usePathname() ?? '';
+  const parts = pathname.split('/').filter(Boolean);
+  const lang = pageLangOf(pathname);
+  if (!lang) return null;
   const brand = brandOf(parts[parts.length - 1]);
-  return lang && brand ? <BrandIntro brand={brand} lang={lang} /> : null;
+  if (brand) return <BrandIntro brand={brand} lang={lang} />;
+  const home = parts.length === 0 || (parts.length === 1 && lang !== 'en');
+  if (!home) return null;
+  const t = STRINGS[lang];
+  return (
+    <section className="brand-intro" lang={lang}>
+      <div>
+        <h1>{t.title}</h1>
+        <p className="muted">{t.subtitle}</p>
+      </div>
+    </section>
+  );
 }
