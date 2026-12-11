@@ -7,12 +7,13 @@ import HeroGlobe from './HeroGlobe';
 import Link from 'next/link';
 import { brandOf } from '@/lib/brands';
 import { track } from './Analytics';
-import { ASK_URL, askBrand } from './LiveChat';
+import { ASK_URL, askBrand, hasSupport, openSupport } from './LiveChat';
 import { api, ApiError } from '@/lib/api';
 import VendorPanel, { VendorIntro } from './Vendor';
 import { VENDOR_STRINGS } from '@/lib/vendor-strings';
 import { API, AUTH_URL, BASE_PATH, SIGNUP_URL, SOURCE_URL, iconUrl } from '@/lib/demo';
 import type { ErrorCode } from '@/lib/strings';
+import type { Lang } from '@/lib/i18n';
 
 // The whole page: the line, the email sign-in, giving codes and the chat.
 // It reads everything from GET /state and reads it again when Hibira says
@@ -198,6 +199,11 @@ export default function QueueView({
   // A brand picked on the first page (?product=) is the one this page is
   // about: show it instead of every brand again.
   const [chosen, setChosen] = useState<string | null>(null);
+  // On a brand's page: get in line for it, or share a code of it (?mode=give).
+  const [mode, setMode] = useState<'get' | 'give'>('get');
+  useEffect(() => {
+    setMode(brand && new URLSearchParams(window.location.search).get('mode') === 'give' ? 'give' : 'get');
+  }, [brand]);
   useEffect(() => {
     setChosen(products && view !== 'home' ? (brand && products.some((p) => p.id === brand) ? brand : chosenProduct(products)) : null);
   }, [products, view, brand]);
@@ -276,7 +282,7 @@ export default function QueueView({
     return (
       <main className="queue">
         <p className="error">{t.demoUnavailable}</p>
-      </main>
+    </main>
     );
   }
   if (!state) return null;
@@ -288,88 +294,93 @@ export default function QueueView({
 
   const chosenP = chosen ? state.products.find((p) => p.id === chosen) : undefined;
 
-  return (
-    <main className="queue">
-      <header className={'hero' + (view === 'home' ? '' : ' hero-compact')}>
-        <HeroGlobe />
-        <div className="hero-top">
-          <img className="hero-logo" src={`${BASE_PATH}/brand/invite-queue.svg`} alt="" width={64} height={64} />
-          <span className={'status' + (live ? ' status-connected' : '')}>{live ? t.live : t.offline}</span>
-        </div>
-        {/* A brand page's heading is the brand (BrandIntro). */}
-        {brand ? <p className="hero-title">{t.title}</p> : <h1>{t.title}</h1>}
-        <p className="hero-lead">{t.subtitle}</p>
-        <ul className="stats" aria-live="polite">
-          <li>
-            <strong>{t.online(Math.max(online, 1))}</strong>
-          </li>
-          <li>
-            <strong>{t.inLine(state.waiting)}</strong>
-          </li>
-          <li>
-            <strong>{t.served(state.served)}</strong>
-          </li>
-        </ul>
-      </header>
+  const directory = availableFirst(state.products);
+  // Get and Give start with the brand: pick it first, then sign in or fill the form.
+  const hasOffer = Boolean((me?.entries ?? (me?.entry ? [me.entry] : [])).some((p) => p.offer));
+  const pickFirst = !chosenP && (view === 'get' ? !me?.entry : view === 'give');
+  const brandHref = (id: string) => (brandOf(id) ? `/${id}/` : `/get?product=${encodeURIComponent(id)}`);
+  const nav = (
+    <nav className="tabs" aria-label={t.title}>
+      {(
+        [
+          ['/', 'home', t.navBrands],
+          ['/get', 'get', t.lineTitle],
+          ['/give', 'give', t.giveTitle],
+          ['/vendor', 'vendor', VENDOR_STRINGS[lang].tab],
+        ] as const
+      ).map(([href, v, label]) => {
+        const on = brand ? v === 'home' : view === v;
+        return (
+          <Link key={v} href={href} className={'tab' + (on ? ' tab-on' : '')} aria-current={on ? 'page' : undefined}>
+            {label}
+            {v === 'get' && view !== 'get' && me?.entry?.state === 'offered' && <span className="tab-alert" aria-hidden="true" />}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+  const stats = (
+    <ul className="stats" aria-live="polite">
+      <li>
+        <span className={'status-dot' + (live ? ' on' : '')} aria-hidden="true" />
+        <strong>{t.online(Math.max(online, 1))}</strong>
+      </li>
+      <li>
+        <strong>{t.inLine(state.waiting)}</strong>
+      </li>
+      <li>
+        <strong>{t.served(state.served)}</strong>
+      </li>
+    </ul>
+  );
 
-      {view === 'home' ? (
-        <section className="pick" aria-labelledby="pick-title">
-          {me?.entry?.state === 'offered' && (
-            <Link href="/get" className="turn-banner">
-              {t.turnBanner}
-            </Link>
-          )}
-          <h2 id="pick-title">{t.pickTitle}</h2>
-          <p className="muted">{t.pickHint}</p>
-          <ul className="product-cards pick-cards">
-            {availableFirst(state.products).map((p) => (
-              <li key={p.id} className={'product-card' + (p.open > 0 ? ' has-codes' : '')}>
-                <ProductIcon product={p} size={40} />
-                <span className="product-card-name">
-                  {name(p.id)}
-                  {p.official && <span className="official">{VENDOR_STRINGS[lang].official}</span>}
-                </span>
-                <span className="product-card-counts">
-                  <span>
-                    <strong>{p.open}</strong> {t.colCodes}
-                  </span>
-                  <span>
-                    <strong>{p.waiting}</strong> {t.colWaiting}
-                  </span>
-                </span>
-                <span className="pick-actions">
-                  <Link href={`/give?product=${encodeURIComponent(p.id)}`} className="button secondary" onClick={() => track('choose', { path: 'give', product: p.id })}>
-                    {t.cardShare}
-                  </Link>
-                  <Link href={brandOf(p.id) ? `/${p.id}/` : `/get?product=${encodeURIComponent(p.id)}`} className="button primary" onClick={() => track('choose', { path: 'get', product: p.id })}>
-                    {t.cardGet}
-                  </Link>
-                </span>
-              </li>
-            ))}
-          </ul>
-          <p className="pick-more">
-            <a className="ask-brand" href={ASK_URL} onClick={askBrand}>
-              {t.askBrand}
-            </a>
-            <Link href="/vendor" className="vendor-link">
-              {VENDOR_STRINGS[lang].homeLink}
-            </Link>
-          </p>
-        </section>
+  const rules = (
+    <section className="card rules">
+      <h2>{t.rulesTitle}</h2>
+      <ul>
+        {t.rules(state.holdHours).map((r) => (
+          <li key={r}>{r}</li>
+        ))}
+      </ul>
+    </section>
+  );
+  const powered = (
+    <section className="card powered">
+      <h2>{t.poweredTitle}</h2>
+      <p>{t.poweredBody}</p>
+      <p className="actions">
+        <a className="button primary" href={SIGNUP_URL} onClick={() => track('signup_click', { source: 'invite_queue' })}>
+          {t.poweredCta}
+        </a>
+        <a href={SOURCE_URL}>{t.poweredSource}</a>
+      </p>
+    </section>
+  );
+
+  return (
+    <main className={'queue' + (brand ? ' queue-brand' : '')}>
+      {brand ? (
+        // A brand's page: its heading is BrandIntro above; here just the live numbers.
+        <div className="live-bar">{stats}</div>
       ) : (
-        <nav className="tabs">
-          <Link href="/get" className={'tab' + (view === 'get' ? ' tab-on' : '')} aria-current={view === 'get' ? 'page' : undefined}>
-            {t.lineTitle}
-            {view !== 'get' && me?.entry?.state === 'offered' && <span className="tab-alert" aria-hidden="true" />}
-          </Link>
-          <Link href="/give" className={'tab' + (view === 'give' ? ' tab-on' : '')} aria-current={view === 'give' ? 'page' : undefined}>
-            {t.giveTitle}
-          </Link>
-          <Link href="/vendor" className={'tab' + (view === 'vendor' ? ' tab-on' : '')} aria-current={view === 'vendor' ? 'page' : undefined}>
-            {VENDOR_STRINGS[lang].tab}
-          </Link>
-        </nav>
+        <header className={'hero' + (view === 'home' ? '' : ' hero-compact')}>
+          <HeroGlobe />
+          <div className="hero-top">
+            <img className="hero-logo" src={`${BASE_PATH}/brand/invite-queue.svg`} alt="" width={64} height={64} />
+            <span className={'status' + (live ? ' status-connected' : '')}>{live ? t.live : t.offline}</span>
+          </div>
+          <h1>{t.title}</h1>
+          <p className="hero-lead">{t.subtitle}</p>
+          {stats}
+        </header>
+      )}
+
+      {nav}
+
+      {me?.entry?.state === 'offered' && view !== 'get' && (
+        <Link href="/get" className="turn-banner">
+          {t.turnBanner}
+        </Link>
       )}
 
       {error && (
@@ -378,7 +389,15 @@ export default function QueueView({
         </p>
       )}
 
-      {view === 'vendor' ? (
+      {view === 'home' || pickFirst ? (
+        <Directory
+          products={directory}
+          name={name}
+          href={view === 'give' ? (id) => `/give?product=${encodeURIComponent(id)}` : brandHref}
+          lang={lang}
+          cta={view !== 'give'}
+        />
+      ) : view === 'vendor' ? (
         <div className="vendor-page">
           {!me ? (
             <>
@@ -393,113 +412,76 @@ export default function QueueView({
           )}
         </div>
       ) : (
-        <div className="grid">
+        // A brand picked: what to do on the left, the account and the rules beside it.
+        <div className="workspace">
           <div className="col">
+            {chosenP && (
+              <section className="card chosen" aria-labelledby="chosen-title">
+                <div className={'chosen-row' + (brand ? ' chosen-row-brand' : '')}>
+                  {!brand && <ProductIcon product={chosenP} size={40} />}
+                  <span className={brand ? 'sr-only' : 'chosen-main'}>
+                    <span className="product-card-name" id="chosen-title">
+                      {name(chosenP.id)}
+                      {chosenP.official && <span className="official">{VENDOR_STRINGS[lang].official}</span>}
+                    </span>
+                    <span className="product-card-rule">{t.cardRule(chosenP.uses ?? 1)}</span>
+                  </span>
+                  <span className="product-card-counts">
+                    <span>
+                      <strong>{chosenP.open}</strong> {t.colCodes}
+                    </span>
+                    <span>
+                      <strong>{chosenP.waiting}</strong> {t.colWaiting}
+                    </span>
+                  </span>
+                  {brand && (
+                    <div className="segmented" role="tablist">
+                      <button type="button" role="tab" aria-selected={mode === 'get'} className={mode === 'get' ? 'on' : ''} onClick={() => setMode('get')}>
+                        {t.modeGet}
+                      </button>
+                      <button type="button" role="tab" aria-selected={mode === 'give'} className={mode === 'give' ? 'on' : ''} onClick={() => setMode('give')}>
+                        {t.modeGive}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </section>
+            )}
 
-            {view === 'home' ? (
-              me && <Account me={me} call={call} onSignOut={signOut} />
-            ) : !me ? (
+            {!me ? (
+              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} title={chosenP && view === 'get' && !(brand && mode === 'give') ? t.signInFor(name(chosenP.id)) : undefined} />
+            ) : view === 'get' && (!brand || mode === 'get') ? (
               <>
-                {chosenP && (
-                  <section className="card chosen" aria-labelledby="chosen-title">
-                    <div className="chosen-head">
-                      <h2 id="chosen-title">{t.chosenTitle}</h2>
-                      <Link href="/" className="chosen-change" title={t.changeBrand} aria-label={t.changeBrand}>
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
-                        </svg>
-                      </Link>
-                    </div>
-                    <div className="chosen-row">
-                      <ProductIcon product={chosenP} size={40} />
-                      <span className="chosen-main">
-                        <span className="product-card-name">
-                          {name(chosenP.id)}
-                          {chosenP.official && <span className="official">{VENDOR_STRINGS[lang].official}</span>}
-                        </span>
-                        <span className="product-card-rule">{t.cardRule(chosenP.uses ?? 1)}</span>
-                      </span>
-                      <span className="product-card-counts">
-                        <span>
-                          <strong>{chosenP.open}</strong> {t.colCodes}
-                        </span>
-                        <span>
-                          <strong>{chosenP.waiting}</strong> {t.colWaiting}
-                        </span>
-                      </span>
-                    </div>
-                  </section>
-                )}
-                <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} />
+                {/* The code just taken comes first; an offer waiting to be taken comes before it. */}
+                {me.taken.length > 0 && !hasOffer && <TakenList me={me} call={call} name={name} />}
+                <Line me={me} products={directory} call={call} name={name} lang={lang} preset={chosen ?? undefined} />
+                {me.taken.length > 0 && hasOffer && <TakenList me={me} call={call} name={name} />}
               </>
             ) : (
-              <>
-                {view === 'get' ? (
-                  <>
-                    <Line me={me} products={availableFirst(state.products)} call={call} name={name} lang={lang} />
-                    {me.taken.length > 0 && <TakenList me={me} call={call} name={name} />}
-                  </>
-                ) : (
-                  <Give me={me} products={state.products} call={call} name={name} />
-                )}
-                <Account me={me} call={call} onSignOut={signOut} />
-              </>
+              <Give me={me} products={state.products} call={call} name={name} preset={chosen ?? undefined} onBrandPage={Boolean(brand)} />
             )}
-
-            {view !== 'home' && !chosenP && (
-            <section className="card">
-              <h2>{t.products}</h2>
-              <ul className="product-cards">
-                {availableFirst(state.products).map((p) => (
-                  <li key={p.id} className={'product-card' + (p.open > 0 ? ' has-codes' : '')}>
-                    <ProductIcon product={p} size={40} />
-                    <span className="product-card-name">
-                      {name(p.id)}
-                      {p.official && <span className="official">{VENDOR_STRINGS[lang].official}</span>}
-                    </span>
-                    <span className="product-card-rule">{t.cardRule(p.uses ?? 1)}</span>
-                    <span className="product-card-counts">
-                      <span>
-                        <strong>{p.open}</strong> {t.colCodes}
-                      </span>
-                      <span>
-                        <strong>{p.waiting}</strong> {t.colWaiting}
-                      </span>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              <a className="ask-brand" href={ASK_URL} onClick={askBrand}>
-                {t.askBrand}
-              </a>
-            </section>
-            )}
-
-            <section className="card rules">
-              <h2>{t.rulesTitle}</h2>
-              <ul>
-                {t.rules(state.holdHours).map((r) => (
-                  <li key={r}>{r}</li>
-                ))}
-              </ul>
-            </section>
+            {me && <Account me={me} call={call} onSignOut={signOut} />}
+            {rules}
           </div>
-
           <div className="col">
-            <Chat messages={state.chat} me={me} call={call} />
-            <section className="card powered">
-              <h2>{t.poweredTitle}</h2>
-              <p>{t.poweredBody}</p>
-              <p className="actions">
-                <a className="button primary" href={SIGNUP_URL} onClick={() => track('signup_click', { source: 'invite_queue' })}>
-                  {t.poweredCta}
-                </a>
-                <a href={SOURCE_URL}>{t.poweredSource}</a>
-              </p>
-            </section>
+            {/* On a wide screen the chat fills this column; on a phone it is the floating button. */}
+            <div className="chat-inline">
+              <Chat messages={state.chat} me={me} call={call} />
+              <SupportLink />
+            </div>
+            {powered}
           </div>
         </div>
       )}
+
+      {view !== 'vendor' && (view === 'home' || pickFirst) && (
+        <div className="info-row">
+          {me && <Account me={me} call={call} onSignOut={signOut} />}
+          {rules}
+          {powered}
+        </div>
+      )}
+      {view !== 'vendor' && <ChatDock messages={state.chat} me={me} call={call} online={online} phoneOnly={view !== 'home' && !pickFirst} />}
     </main>
   );
 }
@@ -517,6 +499,9 @@ function notify(title: string, body: string) {
 }
 
 type Run = <T>(fn: () => Promise<T>) => Promise<T | undefined>;
+/** Spare places at which the share form says codes go out in turns. */
+const SUPPLY_NOTE_MIN = 3;
+
 type Call = (path: string, body?: unknown) => Promise<({ me?: Me } & Record<string, unknown>) | undefined>;
 
 function SignIn({
@@ -526,6 +511,7 @@ function SignIn({
   turnstile,
   google,
   providers,
+  title,
 }: {
   lang: string;
   onDone: (token: string, me: Me) => void;
@@ -533,6 +519,8 @@ function SignIn({
   turnstile: string;
   google: string;
   providers: string[];
+  /** The card's heading, when it says what signing in is for. */
+  title?: string;
 }) {
   const t = useT();
   const [email, setEmail] = useState('');
@@ -584,7 +572,7 @@ function SignIn({
 
   return (
     <section className="card">
-      <h2>{google || offered.length ? t.signInAny : t.signInTitle}</h2>
+      <h2>{title ?? (google || offered.length ? t.signInAny : t.signInTitle)}</h2>
       <p className="muted small">{t.signInHint}</p>
       {(google || offered.length > 0) && !sent && (
         <>
@@ -690,7 +678,7 @@ function availableFirst(products: Product[]) {
   return [...products.filter((p) => p.open > 0), ...products.filter((p) => !(p.open > 0))];
 }
 
-function Line({ me, products, call, name, lang }: { me: Me; products: Product[]; call: Call; name: (id: string) => string; lang: string }) {
+function Line({ me, products, call, name, lang, preset }: { me: Me; products: Product[]; call: Call; name: (id: string) => string; lang: string; preset?: string }) {
   const t = useT();
   const places = me.entries ?? (me.entry ? [me.entry] : []);
   const placeOf = (p: Place) => p.product ?? p.products[0];
@@ -699,9 +687,9 @@ function Line({ me, products, call, name, lang }: { me: Me; products: Product[];
   const [ask, setAsk] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const chosen = chosenProduct(products);
-    setPick((p) => p || chosen || products[0]?.id || '');
-  }, [products]);
+    const chosen = preset ?? chosenProduct(products);
+    setPick((p) => (preset ? preset : p || chosen || products[0]?.id || ''));
+  }, [products, preset]);
   const offers = places.filter((p) => p.offer);
   useEffect(() => {
     if (!offers.length) return;
@@ -717,6 +705,16 @@ function Line({ me, products, call, name, lang }: { me: Me; products: Product[];
     if (joined) track('join_queue', { products: pick });
   };
   const waitUntil = cooldowns[pick] ?? 0;
+  // More codes than people (Muse): no line to speak of, so one tap joins and shows the code.
+  const picked = products.find((p) => p.id === pick);
+  const instant = Boolean(picked && picked.open > picked.waiting);
+  const claim = async () => {
+    const res = await call('/queue/join', { product: pick });
+    if (!res) return;
+    track('join_queue', { products: pick, instant: 1 });
+    const mine = res.me?.entries ?? (res.me?.entry ? [res.me.entry] : []);
+    if (mine.some((p) => p.offer && p.offer.product === pick)) await call('/offer/take', { product: pick });
+  };
 
   return (
     <>
@@ -746,7 +744,7 @@ function Line({ me, products, call, name, lang }: { me: Me; products: Product[];
       })}
       {!offers.length && (
         <section className="card">
-          <h2>{t.lineTitle}</h2>
+          <h2>{!places.length && instant && !waitUntil ? t.claimNow : t.lineTitle}</h2>
           {places.length ? (
             <>
               <p className="small muted">{t.myLines}</p>
@@ -770,12 +768,23 @@ function Line({ me, products, call, name, lang }: { me: Me; products: Product[];
             </>
           ) : (
             <div className="stack">
-              <div className="field">
-                <span className="small muted" id="line-brand">{t.pickProducts}</span>
-                <BrandPicker products={products} value={pick} onChange={setPick} name={name} labelledBy="line-brand" />
-              </div>
+              {!preset && (
+                <div className="field">
+                  <span className="small muted" id="line-brand">{t.pickProducts}</span>
+                  <BrandPicker products={products} value={pick} onChange={setPick} name={name} labelledBy="line-brand" />
+                </div>
+              )}
               {waitUntil > 0 ? (
                 <p className="small">{t.cooldown(fmt(waitUntil, true))}</p>
+              ) : instant ? (
+                <>
+                  <p className="small muted">{t.claimHint(picked!.open)}</p>
+                  <p className="actions">
+                    <button className="primary" onClick={claim}>
+                      {t.claimNow}
+                    </button>
+                  </p>
+                </>
               ) : (
                 <>
                   <Switch checked={ask} onChange={setAsk} label={t.notifyAsk} />
@@ -838,14 +847,14 @@ function TakenList({ me, call, name }: { me: Me; call: Call; name: (id: string) 
   );
 }
 
-function Give({ me, products, call, name }: { me: Me; products: Product[]; call: Call; name: (id: string) => string }) {
+function Give({ me, products, call, name, preset, onBrandPage = false }: { me: Me; products: Product[]; call: Call; name: (id: string) => string; preset?: string; onBrandPage?: boolean }) {
   const t = useT();
   const lang = useLang();
   const [product, setProduct] = useState(products[0]?.id ?? '');
   useEffect(() => {
-    const chosen = chosenProduct(products);
+    const chosen = preset ?? chosenProduct(products);
     if (chosen) setProduct(chosen);
-  }, [products]);
+  }, [products, preset]);
   const [text, setText] = useState('');
   const [thanks, setThanks] = useState('');
   const [sending, setSending] = useState(false);
@@ -875,21 +884,27 @@ function Give({ me, products, call, name }: { me: Me; products: Product[]; call:
     }
   };
 
+  const current = products.find((p) => p.id === product);
+  const spare = current ? current.open - current.waiting : 0;
   return (
     <section className="card">
       <h2>{t.giveTitle}</h2>
+      {current && spare >= SUPPLY_NOTE_MIN && <p className="small supply-note">{t.giveSupply(spare, name(current.id))}</p>}
       {me.blocked ? (
         <p className="small bad">{t.blocked}</p>
       ) : (
         <form onSubmit={give} className="stack">
           <p className="small muted">{t.giveHint}</p>
-          <div className="field">
-            <span className="small muted" id="give-brand">{t.giveProduct}</span>
-            <BrandPicker products={products} value={product} onChange={setProduct} name={name} labelledBy="give-brand" />
-          </div>
+          {!preset && (
+            <div className="field">
+              <span className="small muted" id="give-brand">{t.giveProduct}</span>
+              <BrandPicker products={products} value={product} onChange={setProduct} name={name} labelledBy="give-brand" />
+            </div>
+          )}
           {(() => {
             const hosts = products.find((p) => p.id === product)?.hosts ?? [];
-            const note = brandOf(product)?.note?.[lang];
+            // A brand page already shows its note above.
+            const note = onBrandPage ? undefined : brandOf(product)?.note?.[lang];
             return (
               <>
                 {hosts.length > 0 && <p className="small muted">{t.giveHosts(hosts.join(', '))}</p>}
@@ -939,6 +954,67 @@ function Give({ me, products, call, name }: { me: Me; products: Product[]; call:
         </>
       )}
     </section>
+  );
+}
+
+/** "Need help?": opens Hibira's support chat, whose own corner button this page leaves out (hibira.io only). */
+function SupportLink() {
+  const t = useT();
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const check = () => setOn(hasSupport());
+    check();
+    window.addEventListener('hibira-livechat:ready', check);
+    return () => window.removeEventListener('hibira-livechat:ready', check);
+  }, []);
+  return on ? (
+    <button type="button" className="link chat-support" onClick={openSupport}>
+      {t.chatSupport}
+    </button>
+  ) : null;
+}
+
+/** The chat room as a button in the bottom-right corner that opens a panel, with a count of new messages. */
+function ChatDock({ messages, me, call, online, phoneOnly = false }: { messages: Message[]; me: Me | null; call: Call; online: number; phoneOnly?: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(0);
+  const last = messages.length ? messages[messages.length - 1].id : 0;
+  useEffect(() => {
+    if (open || !seen) setSeen(last);
+  }, [open, last, seen]);
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open]);
+  const unread = messages.filter((m) => m.id > seen && m.uid !== me?.uid).length;
+  return (
+    <div className={'chat-dock' + (open ? ' open' : '') + (phoneOnly ? ' phone-only' : '')}>
+      {open && (
+        <div className="chat-panel" role="dialog" aria-label={t.chatTitle}>
+          <button type="button" className="icon chat-close" title={t.chatClose} aria-label={t.chatClose} onClick={() => setOpen(false)}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+          <Chat messages={messages} me={me} call={call} />
+          <SupportLink />
+        </div>
+      )}
+      <button type="button" className="chat-fab" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+          {open ? <path d="M6 9l6 6 6-6" strokeLinecap="round" /> : <path d="M4 5h16v11H9l-5 4z" />}
+        </svg>
+        <span className="chat-fab-label">{t.chatTitle}</span>
+        <span className="chat-fab-online">
+          <span className="status-dot on" aria-hidden="true" />
+          {Math.max(online, 1)}
+        </span>
+        {unread > 0 && !open && <span className="chat-fab-badge">{unread > 99 ? '99+' : unread}</span>}
+      </button>
+    </div>
   );
 }
 
@@ -1035,6 +1111,84 @@ function color(uid: string) {
   let h = 0;
   for (const ch of uid) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return `hsl(${h} 55% 45%)`;
+}
+
+/** One brand: the whole card is the link to its page, with how many codes wait and who waits. */
+function BrandCard({ product: p, name, href, lang }: { product: Product; name: string; href: string; lang: string }) {
+  const t = useT();
+  const status = p.open > 0 ? ['ready', t.statusReady(p.open)] : p.waiting > 0 ? ['line', t.statusLine(p.waiting)] : ['empty', t.statusEmpty];
+  return (
+    <Link href={href} className={'brand-card' + (p.open > 0 ? ' has-codes' : '')} onClick={() => track('choose', { path: href, product: p.id })}>
+      <ProductIcon product={p} size={40} />
+      <span className="brand-card-text">
+        <span className="brand-card-name">
+          {name}
+          {p.official && <span className="official">{VENDOR_STRINGS[lang as Lang].official}</span>}
+        </span>
+        <span className="brand-card-rule">{t.cardRule(p.uses ?? 1)}</span>
+      </span>
+      <span className={`brand-status brand-status-${status[0]}`}>{status[1]}</span>
+    </Link>
+  );
+}
+
+/** The first page: every brand, searchable, the ones with codes first. */
+function Directory({ products, name, href, lang, cta = true }: { products: Product[]; name: (id: string) => string; href: (id: string) => string; lang: string; cta?: boolean }) {
+  const t = useT();
+  const [q, setQ] = useState('');
+  const [ready, setReady] = useState(false);
+  const needle = q.trim().toLowerCase();
+  const shown = products.filter((p) => (!ready || p.open > 0) && (!needle || name(p.id).toLowerCase().includes(needle) || p.id.includes(needle) || p.name.toLowerCase().includes(needle)));
+  const readyCount = products.filter((p) => p.open > 0).length;
+  return (
+    <section className="directory" aria-labelledby="pick-title">
+      <div className="directory-head">
+        <h2 id="pick-title">{t.pickTitle}</h2>
+        {cta && (
+          <Link href="/give" className="button secondary share-cta">
+            {t.shareCta}
+          </Link>
+        )}
+      </div>
+      <div className="directory-tools">
+        <label className="search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <span className="sr-only">{t.search}</span>
+          <input type="search" placeholder={t.search} value={q} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <div className="chips" role="group">
+          <button type="button" className={'chip' + (!ready ? ' on' : '')} aria-pressed={!ready} onClick={() => setReady(false)}>
+            {t.filterAll} <span>{products.length}</span>
+          </button>
+          <button type="button" className={'chip' + (ready ? ' on' : '')} aria-pressed={ready} onClick={() => setReady(true)}>
+            {t.filterReady} <span>{readyCount}</span>
+          </button>
+        </div>
+      </div>
+      {shown.length ? (
+        <ul className="brand-cards">
+          {shown.map((p) => (
+            <li key={p.id}>
+              <BrandCard product={p} name={name(p.id)} href={href(p.id)} lang={lang} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">{t.noMatch}</p>
+      )}
+      <p className="pick-more">
+        <a className="ask-brand" href={ASK_URL} onClick={askBrand}>
+          {t.askBrand}
+        </a>
+        <Link href="/vendor" className="vendor-link">
+          {VENDOR_STRINGS[lang as Lang].homeLink}
+        </Link>
+      </p>
+    </section>
+  );
 }
 
 function ProductIcon({ product, size }: { product: Product; size: number }) {
