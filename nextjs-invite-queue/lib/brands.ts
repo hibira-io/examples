@@ -86,3 +86,29 @@ export function brandMetadata(b: Brand, lang: Lang): Metadata {
     twitter: { card: 'summary_large_image', title, description, images: [image.url] },
   };
 }
+
+/**
+ * Where a brand's page is in the app (before the base path): /muse/ to get
+ * a code, /muse/give/ to share one; under a language prefix (/ja/muse/give/)
+ * when `pathname` has one, so moving between them keeps the page's language.
+ */
+export function brandHref(id: string, give = false, pathname = ''): string {
+  const first = pathname.split('/').filter(Boolean)[0] ?? '';
+  const prefix = first && first !== LANG_SLUGS.en && Object.values(LANG_SLUGS).includes(first) ? `/${first}` : '';
+  return `${prefix}/${id}/${give ? 'give/' : ''}`;
+}
+
+/** The brand page an address is, if any: /muse/, /muse/give/, /ja/muse/, /ja/muse/give/. */
+export function brandPageOf(pathname: string): { brand: Brand; lang: Lang; give: boolean } | undefined {
+  const parts = pathname.split('/').filter(Boolean);
+  const give = parts[parts.length - 1] === 'give';
+  if (give) parts.pop();
+  const lang = parts.length === 1 ? 'en' : parts.length === 2 ? (Object.keys(LANG_SLUGS) as Lang[]).find((l) => l !== 'en' && LANG_SLUGS[l] === parts[0]) : undefined;
+  const brand = brandOf(parts[parts.length - 1]);
+  return lang && brand ? { brand, lang, give } : undefined;
+}
+
+/** A brand's share page (/muse/give/): the brand page's metadata, not indexed on its own. */
+export function brandGiveMetadata(b: Brand, lang: Lang): Metadata {
+  return { ...brandMetadata(b, lang), robots: { index: false, follow: true } };
+}

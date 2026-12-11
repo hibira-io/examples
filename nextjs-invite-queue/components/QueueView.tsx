@@ -5,7 +5,8 @@ import Pusher from 'pusher-js';
 import { useLang, useT } from './I18n';
 import HeroGlobe from './HeroGlobe';
 import Link from 'next/link';
-import { brandOf } from '@/lib/brands';
+import { usePathname, useRouter } from 'next/navigation';
+import { brandHref, brandOf } from '@/lib/brands';
 import { track } from './Analytics';
 import { ASK_URL, askBrand, hasSupport, openSupport } from './LiveChat';
 import { api, ApiError } from '@/lib/api';
@@ -199,11 +200,18 @@ export default function QueueView({
   // A brand picked on the first page (?product=) is the one this page is
   // about: show it instead of every brand again.
   const [chosen, setChosen] = useState<string | null>(null);
-  // On a brand's page: get in line for it, or share a code of it (?mode=give).
-  const [mode, setMode] = useState<'get' | 'give'>('get');
+  // On a brand's page: get in line for it (/muse/) or share a code of it
+  // (/muse/give/). An older ?mode=give link moves to /muse/give/.
+  const pathname = usePathname() ?? '';
+  const router = useRouter();
+  const mode: 'get' | 'give' = brand && view === 'give' ? 'give' : 'get';
   useEffect(() => {
-    setMode(brand && new URLSearchParams(window.location.search).get('mode') === 'give' ? 'give' : 'get');
-  }, [brand]);
+    const params = new URLSearchParams(window.location.search);
+    if (!brand || view === 'give' || params.get('mode') !== 'give') return;
+    params.delete('mode');
+    const rest = params.toString();
+    router.replace(brandHref(brand, true, pathname) + (rest ? `?${rest}` : ''));
+  }, [brand, view, pathname, router]);
   useEffect(() => {
     setChosen(products && view !== 'home' ? (brand && products.some((p) => p.id === brand) ? brand : chosenProduct(products)) : null);
   }, [products, view, brand]);
@@ -298,22 +306,26 @@ export default function QueueView({
   // Get and Give start with the brand: pick it first, then sign in or fill the form.
   const hasOffer = Boolean((me?.entries ?? (me?.entry ? [me.entry] : [])).some((p) => p.offer));
   const pickFirst = !chosenP && (view === 'get' ? !me?.entry : view === 'give');
-  const brandHref = (id: string) => (brandOf(id) ? `/${id}/` : `/get?product=${encodeURIComponent(id)}`);
+  // A brand's own page to get (/muse/) or share (/muse/give/) a code; a
+  // brand without one (a vendor's own) uses /get?product= and /give?product=.
+  const pageHref = (id: string, give = false) => (brandOf(id) ? brandHref(id, give, pathname) : `/${give ? 'give' : 'get'}?product=${encodeURIComponent(id)}`);
+  // The brand the signed-in person is lined up for, if any.
+  const myBrand = me?.entry ? me.entry.offer?.product ?? me.entry.product ?? me.entry.products[0] : undefined;
+  const myHref = myBrand ? pageHref(myBrand) : undefined;
   const nav = (
     <nav className="tabs" aria-label={t.title}>
       {(
         [
           ['/', 'home', t.navBrands],
-          ['/get', 'get', t.lineTitle],
-          ['/give', 'give', t.giveTitle],
+          ...(myHref ? ([[myHref, 'mine', t.navMine]] as const) : []),
           ['/vendor', 'vendor', VENDOR_STRINGS[lang].tab],
         ] as const
       ).map(([href, v, label]) => {
-        const on = brand ? v === 'home' : view === v;
+        const on = v === 'mine' ? Boolean(brand && brand === myBrand && mode === 'get') || (!brand && view === 'get') : v === 'home' ? (brand ? brand !== myBrand || mode === 'give' : view === 'home' || view === 'give') : view === v;
         return (
           <Link key={v} href={href} className={'tab' + (on ? ' tab-on' : '')} aria-current={on ? 'page' : undefined}>
             {label}
-            {v === 'get' && view !== 'get' && me?.entry?.state === 'offered' && <span className="tab-alert" aria-hidden="true" />}
+            {v === 'mine' && !on && me?.entry?.state === 'offered' && <span className="tab-alert" aria-hidden="true" />}
           </Link>
         );
       })}
@@ -377,8 +389,8 @@ export default function QueueView({
 
       {nav}
 
-      {me?.entry?.state === 'offered' && view !== 'get' && (
-        <Link href="/get" className="turn-banner">
+      {me?.entry?.state === 'offered' && myHref && !(brand === myBrand && mode === 'get') && (
+        <Link href={myHref} className="turn-banner">
           {t.turnBanner}
         </Link>
       )}
@@ -390,13 +402,7 @@ export default function QueueView({
       )}
 
       {view === 'home' || pickFirst ? (
-        <Directory
-          products={directory}
-          name={name}
-          href={view === 'give' ? (id) => `/give?product=${encodeURIComponent(id)}` : brandHref}
-          lang={lang}
-          cta={view !== 'give'}
-        />
+        <Directory products={directory} name={name} href={pageHref} lang={lang} give={view === 'give'} />
       ) : view === 'vendor' ? (
         <div className="vendor-page">
           {!me ? (
@@ -436,12 +442,12 @@ export default function QueueView({
                   </span>
                   {brand && (
                     <div className="segmented" role="tablist">
-                      <button type="button" role="tab" aria-selected={mode === 'get'} className={mode === 'get' ? 'on' : ''} onClick={() => setMode('get')}>
+                      <Link href={brandHref(brand, false, pathname)} role="tab" aria-selected={mode === 'get'} className={mode === 'get' ? 'on' : ''} scroll={false}>
                         {t.modeGet}
-                      </button>
-                      <button type="button" role="tab" aria-selected={mode === 'give'} className={mode === 'give' ? 'on' : ''} onClick={() => setMode('give')}>
+                      </Link>
+                      <Link href={brandHref(brand, true, pathname)} role="tab" aria-selected={mode === 'give'} className={mode === 'give' ? 'on' : ''} scroll={false}>
                         {t.modeGive}
-                      </button>
+                      </Link>
                     </div>
                   )}
                 </div>
@@ -449,8 +455,8 @@ export default function QueueView({
             )}
 
             {!me ? (
-              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} title={chosenP && view === 'get' && !(brand && mode === 'give') ? t.signInFor(name(chosenP.id)) : undefined} />
-            ) : view === 'get' && (!brand || mode === 'get') ? (
+              <SignIn lang={lang} onDone={signedIn} run={run} turnstile={turnstile} google={google} providers={providers} title={chosenP && view === 'get' ? t.signInFor(name(chosenP.id)) : undefined} />
+            ) : view === 'get' ? (
               <>
                 {/* The code just taken comes first; an offer waiting to be taken comes before it. */}
                 {me.taken.length > 0 && !hasOffer && <TakenList me={me} call={call} name={name} />}
@@ -1132,9 +1138,14 @@ function BrandCard({ product: p, name, href, lang }: { product: Product; name: s
   );
 }
 
-/** The first page: every brand, searchable, the ones with codes first. */
-function Directory({ products, name, href, lang, cta = true }: { products: Product[]; name: (id: string) => string; href: (id: string) => string; lang: string; cta?: boolean }) {
+/**
+ * The first page: every brand, searchable, the ones with codes first. Each
+ * card opens the brand's page to get a code, or, after "Share", to share one.
+ */
+function Directory({ products, name, href, lang, give = false }: { products: Product[]; name: (id: string) => string; href: (id: string, give?: boolean) => string; lang: string; give?: boolean }) {
   const t = useT();
+  const [giving, setGiving] = useState(give);
+  useEffect(() => setGiving(give), [give]);
   const [q, setQ] = useState('');
   const [ready, setReady] = useState(false);
   const needle = q.trim().toLowerCase();
@@ -1143,12 +1154,10 @@ function Directory({ products, name, href, lang, cta = true }: { products: Produ
   return (
     <section className="directory" aria-labelledby="pick-title">
       <div className="directory-head">
-        <h2 id="pick-title">{t.pickTitle}</h2>
-        {cta && (
-          <Link href="/give" className="button secondary share-cta">
-            {t.shareCta}
-          </Link>
-        )}
+        <h2 id="pick-title">{giving ? t.giveTitle : t.pickTitle}</h2>
+        <button type="button" className={'button share-cta ' + (giving ? 'primary' : 'secondary')} aria-pressed={giving} onClick={() => setGiving((g) => !g)}>
+          {giving ? t.modeGet : t.shareCta}
+        </button>
       </div>
       <div className="directory-tools">
         <label className="search">
@@ -1172,7 +1181,7 @@ function Directory({ products, name, href, lang, cta = true }: { products: Produ
         <ul className="brand-cards">
           {shown.map((p) => (
             <li key={p.id}>
-              <BrandCard product={p} name={name(p.id)} href={href(p.id)} lang={lang} />
+              <BrandCard product={p} name={name(p.id)} href={href(p.id, giving)} lang={lang} />
             </li>
           ))}
         </ul>

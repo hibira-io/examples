@@ -1,9 +1,8 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { brandOf, brandText, type Brand } from '@/lib/brands';
-import { LANGS, type Lang } from '@/lib/i18n';
-import { LANG_SLUGS } from '@/lib/seo';
+import { brandPageOf, brandText, type Brand } from '@/lib/brands';
+import type { Lang } from '@/lib/i18n';
 import { useLangIfKnown } from './I18n';
 import { BASE_PATH } from '@/lib/demo';
 
@@ -29,12 +28,10 @@ export default function BrandIntro({ brand, lang: pageLang }: { brand: Brand; la
 
 /**
  * What the static HTML shows before the language is known (<I18n fallback>):
- * on a brand page (/muse/, /ja/muse/), its heading in the page's language,
- * so search engines read it; elsewhere nothing.
+ * on a brand page (/muse/, /ja/muse/, /muse/give/), its heading in the
+ * page's language, so search engines read it; elsewhere nothing.
  */
 export function StaticBrandIntro() {
-  const parts = (usePathname() ?? '').split('/').filter(Boolean);
-  const lang = parts.length === 2 ? LANGS.find((l) => l !== 'en' && LANG_SLUGS[l] === parts[0]) : parts.length === 1 ? 'en' : undefined;
-  const brand = brandOf(parts[parts.length - 1]);
-  return lang && brand ? <BrandIntro brand={brand} lang={lang} /> : null;
+  const page = brandPageOf(usePathname() ?? '');
+  return page ? <BrandIntro brand={page.brand} lang={page.lang} /> : null;
 }
