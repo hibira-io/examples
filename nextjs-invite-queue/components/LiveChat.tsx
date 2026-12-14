@@ -17,6 +17,14 @@ export const ASK_URL = `https://hibira.io/tools/invite-queue/?${OPEN_PARAM}=open
 type Widget = { open: () => void };
 const widget = () => (window as unknown as { HibiraLiveChat?: Widget }).HibiraLiveChat;
 
+/** Whether the support chat is on this page (hibira.io only). */
+export const hasSupport = () => Boolean(widget());
+
+/** Opens the support chat; its own round button is left out, the room's chat button sits there instead. */
+export function openSupport() {
+  widget()?.open();
+}
+
 /** "Want another product here?": the support chat when it is on the page. */
 export function askBrand(e: React.MouseEvent) {
   const w = widget();
@@ -36,6 +44,9 @@ export default function LiveChat() {
     s.src = SRC;
     s.async = true;
     s.dataset.workspace = WORKSPACE;
+    // The room's floating chat button takes the bottom-right corner; the
+    // support chat opens from inside it (openSupport).
+    s.dataset.launcher = 'none';
     s.dataset.lang = lang;
     document.body.appendChild(s);
     // The widget reads its language once, when it starts.

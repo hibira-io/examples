@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { brandOf, brandText, type Brand } from '@/lib/brands';
 import { LANGS, type Lang } from '@/lib/i18n';
@@ -8,16 +7,6 @@ import { LANG_SLUGS } from '@/lib/seo';
 import { useLangIfKnown } from './I18n';
 import { BASE_PATH } from '@/lib/demo';
 import { STRINGS } from '@/lib/strings';
-
-const GIVE: Record<Lang, string> = {
-  en: 'Have one to spare? Share it',
-  'zh-TW': '有多的？分享出來',
-  'zh-CN': '有多余的？分享出来',
-  ja: '余っていたら譲る',
-  ko: '남는 코드가 있나요? 나눠 주기',
-  th: 'มีเหลือไหม? แบ่งปันเลย',
-  vi: 'Có mã dư? Chia sẻ ngay',
-};
 
 /**
  * A brand page's heading and description (lib/brands.ts): in the page's own
@@ -34,9 +23,6 @@ export default function BrandIntro({ brand, lang: pageLang }: { brand: Brand; la
         <h1>{brand.names[lang]}</h1>
         <p className="muted">{description}</p>
         {brand.note && <p className="brand-intro-note small">{brand.note[lang]}</p>}
-        <Link href={`/give?product=${encodeURIComponent(brand.id)}`} className="brand-intro-give">
-          {GIVE[lang]}
-        </Link>
       </div>
     </section>
   );

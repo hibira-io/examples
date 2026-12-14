@@ -80,7 +80,7 @@ export class QueueError extends Error {
  * @typedef {{ id: string, uid: string, at: number, dns: Record<string, { token: string, verified?: number }>, dnsChecked?: number, keyHash?: string, keyHint?: string, keyAt?: number, webhook?: { url: string, secret: string } | null, disabled?: boolean }} Vendor
  * @typedef {{ uid: string, email: string, name: string, lang: string, admin?: boolean, strikes: number, vouched?: number, blocked: boolean, banned: boolean, seen: number, cooldownUntil: number, cooldowns?: Record<string, number>, reported: number }} User
  * @typedef {{ seq: number, uid: string, products: string[], at: number, state: "waiting" | "offered", codeId?: number, deadline?: number, requeued?: boolean, avoid?: string[] }} Entry
- * @typedef {{ id: number, product: string, value: string, donor: string, at: number, state: "open" | "offered" | "taken", seq?: number, taker?: string, takenAt?: number, report?: "ok" | "bad", vendor?: string, group?: number }} Code
+ * @typedef {{ id: number, product: string, value: string, donor: string, at: number, state: "open" | "offered" | "taken", seq?: number, taker?: string, takenAt?: number, offeredAt?: number, report?: "ok" | "bad", vendor?: string, group?: number }} Code
  * @typedef {{ id: number, uid: string, name: string, text: string, at: number, reports: string[] }} ChatMessage
  */
 
@@ -368,28 +368,48 @@ export class InviteQueue {
     return until > this.now() ? until : 0;
   }
 
-  /** Offers each open code to the first person in line who wants it. */
+  /**
+   * Offers each open code to the first person in line who wants it. When
+   * there are more codes than people (Muse), givers take turns: the next
+   * offer is a code from the giver whose codes were offered least recently,
+   * so one giver's 30 places don't all go before anyone else's.
+   */
   async match() {
-    const open = [...this.codes.values()].filter((c) => c.state === "open").sort((a, b) => a.at - b.at || a.id - b.id);
+    let open = [...this.codes.values()].filter((c) => c.state === "open");
     if (!open.length) return;
     const line = [...this.entries.values()].filter((e) => e.state === "waiting").sort((a, b) => a.seq - b.seq);
+    /** @type {Map<string, number>} */ const served = new Map();
+    for (const c of this.codes.values()) {
+      const t = c.state === "open" ? 0 : (c.offeredAt ?? c.takenAt ?? 0);
+      if (t > (served.get(c.donor) ?? 0)) served.set(c.donor, t);
+    }
+    const now = this.now();
+    let tick = 0;
     let changed = false;
-    for (const code of open) {
-      const e = line.find(
-        (x) =>
-          x.state === "waiting" &&
-          x.products.includes(code.product) &&
-          x.uid !== code.donor &&
-          !x.avoid?.includes(code.donor) &&
-          !this.users.get(x.uid)?.banned &&
-          !this.hadGroup(x, code),
-      );
-      if (!e) continue;
+    for (;;) {
+      open.sort((a, b) => (served.get(a.donor) ?? 0) - (served.get(b.donor) ?? 0) || a.at - b.at || a.id - b.id);
+      let e;
+      const code = open.find((c) => {
+        e = line.find(
+          (x) =>
+            x.state === "waiting" &&
+            x.products.includes(c.product) &&
+            x.uid !== c.donor &&
+            !x.avoid?.includes(c.donor) &&
+            !this.users.get(x.uid)?.banned &&
+            !this.hadGroup(x, c),
+        );
+        return Boolean(e);
+      });
+      if (!code || !e) break;
+      open = open.filter((c) => c !== code);
+      served.set(code.donor, now + ++tick);
       e.state = "offered";
       e.codeId = code.id;
-      e.deadline = this.now() + HOLD_MS;
+      e.deadline = now + HOLD_MS;
       code.state = "offered";
       code.seq = e.seq;
+      code.offeredAt = now;
       await this.saveEntry(e);
       await this.saveCode(code);
       changed = true;
