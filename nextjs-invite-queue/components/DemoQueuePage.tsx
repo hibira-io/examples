@@ -5,15 +5,20 @@ import { usePathname } from 'next/navigation';
 import QueueView, { type View } from '@/components/QueueView';
 import { useT } from '@/components/I18n';
 import { DEMO_API } from '@/lib/demo';
-import { brandOf } from '@/lib/brands';
+import { brandPageOf } from '@/lib/brands';
 
 const VIEWS: View[] = ['get', 'give', 'vendor'];
 
-/** The view and brand an address is: /give/ → give, /muse/ or /ja/muse/ → muse's queue, /, /ja/ → home. */
+/**
+ * The view and brand an address is: /muse/ or /ja/muse/ → get a muse code,
+ * /muse/give/ → share one, /vendor/ → vendor area, /, /ja/ → home. /get/
+ * and /give/ (?product=) are only for a brand without its own page.
+ */
 export function viewOf(pathname: string): { view: View; brand?: string } {
+  const page = brandPageOf(pathname);
+  if (page) return { view: page.give ? 'give' : 'get', brand: page.brand.id };
   const last = pathname.split('/').filter(Boolean).pop() ?? '';
   if ((VIEWS as string[]).includes(last)) return { view: last as View };
-  if (brandOf(last)) return { view: 'get', brand: last };
   return { view: 'home' };
 }
 

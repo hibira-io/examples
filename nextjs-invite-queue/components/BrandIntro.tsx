@@ -1,7 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
-import { brandOf, brandText, type Brand } from '@/lib/brands';
+import { brandPageOf, brandText, type Brand } from '@/lib/brands';
 import { LANGS, type Lang } from '@/lib/i18n';
 import { LANG_SLUGS } from '@/lib/seo';
 import { useLangIfKnown } from './I18n';
@@ -39,18 +39,18 @@ export function pageLangOf(pathname: string): Lang | undefined {
 
 /**
  * What the static HTML shows before the language is known (<I18n fallback>):
- * on a brand page (/muse/, /ja/muse/), its heading in the page's language;
- * on the first page (/, /ja/), the queue's heading and subtitle in the
- * page's language. Search engines read these; the browser then shows the
- * live queue in the visitor's language.
+ * on a brand page (/muse/, /ja/muse/, /muse/give/), its heading in the
+ * page's language; on the first page (/, /ja/), the queue's heading and
+ * subtitle in the page's language. Search engines read these; the browser
+ * then shows the live queue in the visitor's language.
  */
 export function StaticBrandIntro() {
   const pathname = usePathname() ?? '';
+  const page = brandPageOf(pathname);
+  if (page) return <BrandIntro brand={page.brand} lang={page.lang} />;
   const parts = pathname.split('/').filter(Boolean);
   const lang = pageLangOf(pathname);
   if (!lang) return null;
-  const brand = brandOf(parts[parts.length - 1]);
-  if (brand) return <BrandIntro brand={brand} lang={lang} />;
   const home = parts.length === 0 || (parts.length === 1 && lang !== 'en');
   if (!home) return null;
   const t = STRINGS[lang];
