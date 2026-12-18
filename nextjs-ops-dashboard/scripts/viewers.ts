@@ -1,3 +1,5 @@
+import http from 'node:http';
+import https from 'node:https';
 import Pusher from 'pusher-js';
 import { LargePresence } from '@hibira-io/large-presence';
 import { STATS_CHANNEL, VIEWERS_CHANNEL } from '../lib/channels';
@@ -15,11 +17,30 @@ const base = process.env.DASHBOARD_URL || 'http://localhost:3000';
 let answered = 0;
 let worstAge = 0;
 
+// Each polling dashboard gets its own keep-alive connection, like separate
+// people's browsers. (A shared fetch() pool would let 200 viewers reuse a few
+// sockets, which no real crowd of dashboards does.)
+function getJSON(agent: http.Agent): Promise<{ at: number } | null> {
+  const url = new URL('/api/stats', base);
+  const lib = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve) => {
+    const req = lib.get(url, { agent }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => (body += chunk));
+      res.on('end', () => {
+        try { resolve(res.statusCode === 200 ? JSON.parse(body) : null); } catch { resolve(null); }
+      });
+    });
+    req.on('error', () => resolve(null));
+  });
+}
+
 function pollingViewer() {
+  const agent = new (base.startsWith('https:') ? https.Agent : http.Agent)({ keepAlive: true, maxSockets: 1 });
   setInterval(async () => {
-    const res = await fetch(`${base}/api/stats`).catch(() => null);
-    if (!res?.ok) return;
-    const stats = await res.json();
+    const stats = await getJSON(agent);
+    if (!stats) return;
     answered++;
     worstAge = Math.max(worstAge, Date.now() - stats.at);
   }, 1000);
